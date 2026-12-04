@@ -61,6 +61,10 @@ public final class EntitlementStore {
     public private(set) var latestTransactionJWS: String?
     /// When the active plan's free trial ends; nil when not in a trial.
     public private(set) var trialEndsAt: Date?
+    /// True when the player switched auto-renew off for the active plan
+    /// (Settings → Subscriptions): it ends at the period's end unless they
+    /// turn it back on.
+    public private(set) var autoRenewOff = false
 
     private var updatesTask: Task<Void, Never>?
 
@@ -81,6 +85,7 @@ public final class EntitlementStore {
         var best = Plan.free
         var trialEnd: Date?
         var viaCode = false
+        var bestTransaction: Transaction?
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
                   transaction.revocationDate == nil else { continue }
@@ -90,8 +95,10 @@ public final class EntitlementStore {
                 best = productPlan
                 latestTransactionJWS = result.jwsRepresentation
                 trialEnd = Self.trialEnd(of: transaction)
+                bestTransaction = transaction
             }
         }
+        autoRenewOff = await Self.renewalOff(for: bestTransaction)
         trialEndsAt = trialEnd
         redeemedOfferCode = viaCode
         apply(best)
@@ -106,6 +113,17 @@ public final class EntitlementStore {
             return transaction.offer?.type == .code
         }
         return transaction.offerType == .code
+    }
+
+    /// Whether the subscription behind this transaction will lapse instead
+    /// of renewing. Unknown (offline, no group) counts as "will renew".
+    private static func renewalOff(for transaction: Transaction?) async -> Bool {
+        guard let group = transaction?.subscriptionGroupID,
+              let statuses = try? await Product.SubscriptionInfo.status(for: group) else { return false }
+        for status in statuses where status.state == .subscribed || status.state == .inGracePeriod {
+            if case .verified(let info) = status.renewalInfo { return !info.willAutoRenew }
+        }
+        return false
     }
 
     /// The expiration of an introductory-offer (free trial) period.

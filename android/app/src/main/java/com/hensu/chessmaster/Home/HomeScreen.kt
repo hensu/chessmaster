@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import java.time.Instant
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,6 +181,31 @@ internal class HomeScreenState {
             showNudgeAccountSheet = true
         } else {
             container.sync.track("signup_nudge_skipped")
+        }
+    }
+
+    /** Trial with renewal off, in its last two days (see TrialCoach). */
+    val keepCoachEnd: Instant? get() = TrialCoach.keepEnd(container)
+    /** The player left for Google Play's subscription page from the keep-coach card. */
+    private var keepCoachOpened = false
+
+    /** Opens Google Play's subscription page, where renewal is switched back on. */
+    fun keepCoach() {
+        container.sync.track("trial_keep_tapped")
+        val sku = container.entitlements.latestProductID
+        keepCoachOpened = true
+        Platform.openURL(
+            if (sku == null) Platform.manageSubscriptionsURL
+            else "https://play.google.com/store/account/subscriptions?sku=$sku&package=com.hensu.chessmaster")
+    }
+
+    /** Back from Google Play (iOS: the manage-subscriptions sheet closed). */
+    suspend fun keepCoachReturned() {
+        if (!keepCoachOpened) return
+        keepCoachOpened = false
+        container.entitlements.refresh()
+        if (!container.entitlements.autoRenewOff) {
+            container.sync.track("trial_keep_renewed")
         }
     }
 
@@ -428,6 +454,10 @@ fun HomeScreen() {
             }
         }
     }
+    LaunchedEffect(lifecycleOwner) {
+        // Each return to the foreground: re-read renewal after the keep-coach card.
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { state.keepCoachReturned() }
+    }
     HomeOnChange(container.entitlements.redeemedOfferCode) {
         MainScope().launch { state.retireRedeemedRewards() }
     }
@@ -463,6 +493,11 @@ fun HomeScreen() {
                         Text("${record.movesUCI.split(" ").count { it.isNotEmpty() }} moves",
                              style = Sys.footnote, color = Sys.secondary)
                     }
+                }
+
+                state.keepCoachEnd?.let { end ->
+                    KeepCoachCard(endsAt = end) { state.keepCoach() }
+                    LaunchedEffect(Unit) { container.sync.track("trial_keep_shown") }
                 }
 
                 for (reward in state.rewards) {

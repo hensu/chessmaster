@@ -97,6 +97,19 @@ class AnalysisViewModel(val game: GameRecord) {
     }
 
     val isPremium: Boolean get() = container?.entitlements?.isPremium ?: false
+    /** Premium, or the one free report after a trial ended (TrialCoach). */
+    val coachUnlocked: Boolean
+        get() {
+            val container = container ?: return false
+            return container.entitlements.isPremium || TrialCoach.isLastLook(game.id, container)
+        }
+    /** A locked "your coach found N mistakes" game after a trial ended. */
+    val isTrialTeaser: Boolean
+        get() {
+            val container = container ?: return false
+            if (container.entitlements.isPremium) return false
+            return TrialCoach.isTeaser(game.id, container)
+        }
     val coachingAvailable: Boolean get() = container?.sync?.isConfigured ?: false
 
     /**
@@ -106,14 +119,16 @@ class AnalysisViewModel(val game: GameRecord) {
     fun requestCoaching(automatic: Boolean = false) {
         val container = container ?: return
         // Engine analysis is free; the AI coaching report is a paid feature.
-        if (!container.entitlements.isPremium) {
-            paywallSource = "coaching"
+        if (!coachUnlocked) {
+            paywallSource = if (isTrialTeaser) "trial_teaser" else "coaching"
             showPaywall = true
             return
         }
         if (coachingLoading || coachingReport != null) return
         if (automatic) {
-            container.sync.track("auto_coach_started", mapOf("plan" to container.entitlements.plan.rawValue, "trigger" to "habit"))
+            container.sync.track("auto_coach_started", mapOf(
+                "plan" to container.entitlements.plan.rawValue,
+                "trigger" to TrialCoach.trigger(game.id, container)))
         } else {
             CoachHabit.coachingRequested()
             container.sync.track("coaching_requested")

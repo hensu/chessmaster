@@ -26,7 +26,10 @@ object ChessmasterApp {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             // GA engagement time / session boundaries follow the foreground.
             override fun onStart(owner: LifecycleOwner) {
-                DependencyContainer.shared.sync.appBecameActive()
+                val container = DependencyContainer.shared
+                container.sync.appBecameActive()
+                // Auto-renew is switched off in Google Play, outside the app.
+                scope.launch { container.entitlements.refresh() }
             }
 
             override fun onStop(owner: LifecycleOwner) {

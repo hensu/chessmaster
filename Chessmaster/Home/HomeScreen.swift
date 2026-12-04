@@ -6,6 +6,7 @@ import ChessKit
 import EngineKit
 import PersistenceKit
 import RatingKit
+import StoreKit
 import SupabaseSync
 
 /// Lichess-style quick pairing: a grid of time-control tiles. Tapping a
@@ -82,6 +83,11 @@ struct HomeScreen: View {
                                     in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
+                }
+
+                if let end = keepCoachEnd {
+                    KeepCoachCard(endsAt: end) { keepCoach() }
+                        .onAppear { container.sync.track("trial_keep_shown") }
                 }
 
                 ForEach(rewards) { reward in
@@ -305,6 +311,24 @@ struct HomeScreen: View {
         ) else { return }
         signupPrompt = prompt
         container.sync.track("signup_nudge_shown", ["trigger": prompt.trigger])
+    }
+
+    /// Trial with renewal off, in its last two days (see TrialCoach).
+    private var keepCoachEnd: Date? { TrialCoach.keepEnd(container: container) }
+
+    /// Opens Apple's subscription screen, where renewal is switched back on.
+    private func keepCoach() {
+        container.sync.track("trial_keep_tapped")
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive })
+        else { return }
+        Task {
+            try? await AppStore.showManageSubscriptions(in: scene)
+            await container.entitlements.refresh()
+            if !container.entitlements.autoRenewOff {
+                container.sync.track("trial_keep_renewed")
+            }
+        }
     }
 
     /// Kicks off the proactive first report when due, and presents a

@@ -228,12 +228,13 @@ fun AnalysisScreen(
         }
         if (shareImage == null) renderShareCard()
 
-        // 3 games without the coach: this one's report runs by itself.
+        // Due games (3 without the coach, every game in a free trial,
+        // the first after one ended): the report runs by itself.
         var scroll = scrollToCoaching
         if (CoachHabit.isDue(model.game.id)) {
             CoachHabit.clearDue()
             model.attach(container)
-            if (model.isPremium && model.coachingReport == null) {
+            if (model.coachUnlocked && model.coachingReport == null) {
                 model.requestCoaching(automatic = true)
                 scroll = true
             }
@@ -364,18 +365,25 @@ private fun AnalysisCoachingCTA(model: AnalysisViewModel) {
         ) {
             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = analysisCtaEmerald, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Get AI Coaching", style = Sys.headline, color = Color.White)
+                // After a trial ended: "Your coach found 3 mistakes" on the locked CTA.
+                val teaserTitle = if (!model.isTrialTeaser) null else {
+                    val count = model.userMistakes.size
+                    if (count > 0) "Your coach found $count mistake${if (count == 1) "" else "s"}"
+                    else "Your coach reviewed this game"
+                }
+                Text(teaserTitle ?: "Get AI Coaching", style = Sys.headline, color = Color.White)
                 Text(
-                    if (model.isPremium) "Personal notes on every mistake"
+                    if (teaserTitle != null) "Unlock the full review · Premium"
+                    else if (model.coachUnlocked) "Personal notes on every mistake"
                     else "Personal notes on every mistake · Premium",
                     style = Sys.caption,
                     color = analysisCtaMint,
                 )
             }
             Icon(
-                if (model.isPremium) Icons.Rounded.ChevronRight else Icons.Rounded.WorkspacePremium,
+                if (model.coachUnlocked) Icons.Rounded.ChevronRight else Icons.Rounded.WorkspacePremium,
                 contentDescription = null,
-                tint = if (model.isPremium) analysisCtaEmerald else analysisCtaGold,
+                tint = if (model.coachUnlocked) analysisCtaEmerald else analysisCtaGold,
                 modifier = Modifier.size(20.dp),
             )
         }

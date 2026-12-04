@@ -133,6 +133,13 @@ class EntitlementStore {
     /** When the active plan's free trial ends; nil when not in a trial. */
     var trialEndsAt: Instant? by mutableStateOf(null)
         private set
+    /**
+     * True when the player switched auto-renew off for the active plan
+     * (Google Play > Payments & subscriptions): it ends at the period's end
+     * unless they turn it back on. Play: `Purchase.isAutoRenewing`.
+     */
+    var autoRenewOff: Boolean by mutableStateOf(false)
+        private set
 
     /**
      * True once a current subscription came from a Google Play promo code
@@ -217,6 +224,7 @@ class EntitlementStore {
         val owned = ownedPurchases() ?: return
         var best = Plan.free
         var trialEnd: Instant? = null
+        var bestPurchase: Purchase? = null
         for (purchase in owned) {
             val id = productID(purchase) ?: continue
             acknowledge(purchase)
@@ -226,8 +234,10 @@ class EntitlementStore {
                 latestPurchaseToken = purchase.purchaseToken
                 latestProductID = id
                 trialEnd = trialEnd(purchase)
+                bestPurchase = purchase
             }
         }
+        autoRenewOff = bestPurchase?.isAutoRenewing == false
         trialEndsAt = trialEnd ?: owned.firstNotNullOfOrNull { serverFacts[it.purchaseToken]?.trialEndsAt }
         redeemedOfferCode = owned.any { serverFacts[it.purchaseToken]?.offerCode == true }
         apply(best)

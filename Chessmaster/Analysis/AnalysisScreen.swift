@@ -65,12 +65,13 @@ struct AnalysisScreen: View {
                 .padding(.vertical, 8)
             }
             .task {
-                // 3 games without the coach: this one's report runs by itself.
+                // Due games (3 without the coach, every game in a free trial,
+                // the first after one ended): the report runs by itself.
                 var scroll = scrollToCoaching
                 if CoachHabit.isDue(model.game.id) {
                     CoachHabit.clearDue()
                     model.attach(container: container)
-                    if model.isPremium, model.coachingReport == nil {
+                    if model.coachUnlocked, model.coachingReport == nil {
                         model.requestCoaching(automatic: true)
                         scroll = true
                     }
@@ -176,19 +177,20 @@ struct AnalysisScreen: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Self.ctaEmerald)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Get AI Coaching")
+                        Text(teaserTitle ?? "Get AI Coaching")
                             .font(.headline)
                             .foregroundStyle(.white)
-                        Text(model.isPremium
+                        Text(teaserTitle != nil ? "Unlock the full review · Premium"
+                             : model.coachUnlocked
                              ? "Personal notes on every mistake"
                              : "Personal notes on every mistake · Premium")
                             .font(.caption)
                             .foregroundStyle(Self.ctaMint)
                     }
                     Spacer()
-                    Image(systemName: model.isPremium ? "chevron.right" : "crown.fill")
+                    Image(systemName: model.coachUnlocked ? "chevron.right" : "crown.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.isPremium ? Self.ctaEmerald : Self.ctaGold)
+                        .foregroundStyle(model.coachUnlocked ? Self.ctaEmerald : Self.ctaGold)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
@@ -212,6 +214,14 @@ struct AnalysisScreen: View {
                 }
             }
         }
+    }
+
+    /// After a trial ended: "Your coach found 3 mistakes" on the locked CTA.
+    private var teaserTitle: String? {
+        guard model.isTrialTeaser else { return nil }
+        let count = model.userMistakes.count
+        guard count > 0 else { return "Your coach reviewed this game" }
+        return "Your coach found \(count) mistake\(count == 1 ? "" : "s")"
     }
 
     // Midnight Glow CTA palette.

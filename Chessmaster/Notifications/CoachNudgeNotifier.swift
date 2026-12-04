@@ -16,25 +16,35 @@ import UserNotifications
 enum CoachNudgeNotifier {
     private static let readyID = "coach-ready"
     private static let trialEndID = "coach-trial-end"
+    private static let trialKeepID = "coach-trial-keep"
 
     static func refresh(container: DependencyContainer) {
         guard !ProcessInfo.processInfo.arguments.contains("--uitest") else { return }
         let games = (try? container.games.recentGames()) ?? []
         // Same gate as the in-app report: premium, never coached, a game worth coaching.
-        guard AutoCoach.candidate(games: games, container: container) != nil else {
+        let neverCoached = AutoCoach.candidate(games: games, container: container) != nil
+        // Free trial: a finished game whose automatic report is still waiting,
+        // and a trial that will lapse because renewal is off (see TrialCoach).
+        let trialEndsAt = TrialCoach.trialEnd(container: container)
+        let reportWaiting = trialEndsAt != nil && CoachHabit.dueGame(container: container) != nil
+        let keepEnd = trialEndsAt != nil && container.entitlements.autoRenewOff ? trialEndsAt : nil
+        guard neverCoached || reportWaiting || keepEnd != nil else {
             cancelAll(); return
         }
-        let trialEndsAt = container.entitlements.trialEndsAt
         let hour = ReengagementNotifier.usualPlayHour(games: games)
-        Task { await schedule(trialEndsAt: trialEndsAt, hour: hour) }
+        Task {
+            await schedule(ready: neverCoached || reportWaiting,
+                           trialEndsAt: neverCoached ? trialEndsAt : nil,
+                           keepEnd: keepEnd, hour: hour)
+        }
     }
 
     static func cancelAll() {
         UNUserNotificationCenter.current()
-            .removePendingNotificationRequests(withIdentifiers: [readyID, trialEndID])
+            .removePendingNotificationRequests(withIdentifiers: [readyID, trialEndID, trialKeepID])
     }
 
-    private static func schedule(trialEndsAt: Date?, hour: Int) async {
+    private static func schedule(ready: Bool, trialEndsAt: Date?, keepEnd: Date?, hour: Int) async {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
@@ -42,7 +52,7 @@ enum CoachNudgeNotifier {
         let cal = Calendar.current
         let now = Date()
 
-        if let base = cal.date(byAdding: .day, value: 1, to: now),
+        if ready, let base = cal.date(byAdding: .day, value: 1, to: now),
            let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: base) {
             await add(id: readyID, at: fire, reason: "coach_ready",
                       title: "Your AI coach is ready 🧠",
@@ -53,7 +63,16 @@ enum CoachNudgeNotifier {
 
         // The day before the trial ends — their last chance to see the value
         // before being charged (or cancelling).
-        if let trialEndsAt,
+        if let keepEnd,
+           let dayBefore = cal.date(byAdding: .day, value: -1, to: keepEnd),
+           let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: dayBefore),
+           fire > now.addingTimeInterval(3600) {
+            // Renewal is off: ask them to keep the coach (replaces the
+            // "haven't tried it" reminder below, which fires at the same time).
+            await add(id: trialKeepID, at: fire, reason: "coach_trial_keep",
+                      title: "Your AI coach stops tomorrow",
+                      body: "Your free trial ends tomorrow and renewal is off. Keep your coach to get a review of every game.")
+        } else if let trialEndsAt,
            let dayBefore = cal.date(byAdding: .day, value: -1, to: trialEndsAt),
            let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: dayBefore),
            fire > now.addingTimeInterval(2 * 3600) {

@@ -3,18 +3,22 @@ package com.hensu.chessmaster
 
 import android.icu.text.RelativeDateTimeFormatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * The proactive first AI report. A trial/paid player who has never seen
@@ -202,9 +208,12 @@ object CoachHabit {
     /** Call once per finished game (after it's saved). */
     fun gameFinished(record: GameRecord, container: DependencyContainer) {
         if (!(!App.arguments.contains("--uitest") &&
-                container.entitlements.isPremium && container.sync.isConfigured &&
+                container.sync.isConfigured &&
                 record.termination != "aborted" &&
                 (GameReplay.of(record.pgn)?.plies?.size ?: 0) >= minPlies)) return
+        // Free trial and the first games after it: see TrialCoach.
+        if (TrialCoach.gameFinished(record, container)) return
+        if (!container.entitlements.isPremium) return
         val defaults = Defaults.standard
         val skipped = defaults.integer(skippedKey)
         if (skipped >= threshold) {
@@ -221,6 +230,10 @@ object CoachHabit {
         Defaults.standard.set(skippedKey, 0)
     }
 
+    fun markDue(gameID: String) {
+        Defaults.standard.set(dueKey, gameID)
+    }
+
     fun isDue(gameID: String): Boolean = Defaults.standard.string(dueKey) == gameID
 
     fun clearDue() {
@@ -232,8 +245,8 @@ object CoachHabit {
      * without opening its analysis).
      */
     fun dueGame(container: DependencyContainer): GameRecord? {
-        if (!container.entitlements.isPremium) return null
         val id = Defaults.standard.string(dueKey) ?: return null
+        if (!(container.entitlements.isPremium || TrialCoach.isLastLook(id, container))) return null
         val game = runCatching { container.games.game(id) }.getOrNull()
         if (game == null || game.coachingJSON != null) {
             clearDue()
@@ -246,16 +259,144 @@ object CoachHabit {
     suspend fun run(game: GameRecord, container: DependencyContainer): AutoCoach.Ready? {
         clearDue()
         val plan = container.entitlements.plan.rawValue
-        container.sync.track("auto_coach_started", mapOf("plan" to plan, "trigger" to "habit"))
+        val trigger = TrialCoach.trigger(game.id, container)
+        container.sync.track("auto_coach_started", mapOf("plan" to plan, "trigger" to trigger))
         val report = autoCoachGenerate(game.id, container)
         val json = report?.let { runCatching { AppJson.encodeToString(CoachingReport.serializer(), it) }.getOrNull() }
         if (report == null || json == null) {
-            container.sync.track("auto_coach_failed", mapOf("plan" to plan, "trigger" to "habit"))
+            container.sync.track("auto_coach_failed", mapOf("plan" to plan, "trigger" to trigger))
             return null
         }
         runCatching { container.games.updateCoaching(game.id, json) }
-        container.sync.track("auto_coach_ready", mapOf("plan" to plan, "trigger" to "habit"))
+        container.sync.track("auto_coach_ready", mapOf("plan" to plan, "trigger" to trigger))
         val updated = runCatching { container.games.game(game.id) }.getOrNull() ?: game
         return AutoCoach.Ready(game = updated, report = report)
+    }
+}
+
+/**
+ * The coach during a free trial, and just after one ends unpaid.
+ *
+ * Most trials start on the onboarding upgrade sheet and end without the
+ * player ever seeing the coach again (Dec 2026: 5% of trials paid, 13 of 20
+ * had renewal off). So:
+ *
+ * - **In the trial** every finished game is due: its report runs by itself
+ *   through the CoachHabit path (analysis if they open it, else Home).
+ * - **Renewal switched off**: in the trial's last two days Home shows a
+ *   "keep your coach" card that opens Google Play's subscription screen.
+ * - **After it ends unpaid**, for the next 3 games within 14 days: the
+ *   first gets one last full report (the server allows exactly one), the
+ *   next two show a locked "your coach found N mistakes" teaser. Then it
+ *   stops for good.
+ */
+object TrialCoach {
+    private const val trialEndKey = "trialCoach.trialEnd"
+    private const val lapsedGamesKey = "trialCoach.lapsedGames"
+    const val lapsedGameLimit = 3
+    private const val lapsedWindow = 14 * 86_400L
+    private const val keepWindow = 2 * 86_400L
+
+    /** DEBUG: `--trial-coach=trial|keep|lapsed` forces a state (previews). */
+    private val forced: String?
+        get() = if (BuildConfig.DEBUG) {
+            App.arguments.firstOrNull { it.startsWith("--trial-coach=") }?.removePrefix("--trial-coach=")
+        } else null
+
+    /** The running trial's end; also remembers it for the lapsed window. */
+    fun trialEnd(container: DependencyContainer): Instant? {
+        if (forced == "trial" || forced == "keep") return Instant.now().plusSeconds(86_400)
+        if (!container.entitlements.isPremium) return null
+        val end = container.entitlements.trialEndsAt?.takeIf { it.isAfter(Instant.now()) } ?: return null
+        val seconds = end.epochSecond.toDouble()
+        if (Defaults.standard.doubleOrNull(trialEndKey) != seconds) Defaults.standard.set(trialEndKey, seconds)
+        return end
+    }
+
+    /**
+     * The trial's end when the player has switched renewal off and it is
+     * within two days — the moment to ask them to keep the coach.
+     */
+    fun keepEnd(container: DependencyContainer): Instant? {
+        val end = trialEnd(container) ?: return null
+        if (!(forced == "keep" || container.entitlements.autoRenewOff)) return null
+        if (Duration.between(Instant.now(), end).seconds > keepWindow) return null
+        return end
+    }
+
+    /** A trial ended unpaid in the past 14 days. */
+    fun lapsed(container: DependencyContainer): Boolean {
+        if (forced == "lapsed") return true
+        if (container.entitlements.isPremium) return false
+        val end = Defaults.standard.doubleOrNull(trialEndKey) ?: return false
+        val since = Instant.now().epochSecond - end.toLong()
+        return since > 0 && since <= lapsedWindow
+    }
+
+    private val lapsedGames: List<String>
+        get() = Defaults.standard.stringArray(lapsedGamesKey) ?: emptyList()
+
+    /**
+     * Called from CoachHabit.gameFinished for a game worth coaching.
+     * True when the trial rules took the game.
+     */
+    fun gameFinished(record: GameRecord, container: DependencyContainer): Boolean {
+        if (trialEnd(container) != null) {
+            CoachHabit.markDue(record.id)
+            container.sync.track("coach_habit_due", mapOf(
+                "plan" to container.entitlements.plan.rawValue, "trigger" to "trial"))
+            return true
+        }
+        if (!lapsed(container)) return false
+        val games = lapsedGames
+        if (!(games.size < lapsedGameLimit && !games.contains(record.id))) return true
+        val updated = games + listOf(record.id)
+        Defaults.standard.set(lapsedGamesKey, updated)
+        if (updated.size == 1) CoachHabit.markDue(record.id)
+        container.sync.track("trial_lapsed_game", mapOf("n" to updated.size.toString()))
+        return true
+    }
+
+    /** The first game after the trial ended: one last full report, free. */
+    fun isLastLook(gameID: String, container: DependencyContainer): Boolean =
+        lapsed(container) && lapsedGames.firstOrNull() == gameID
+
+    /** The next two: the report is locked behind the upgrade sheet. */
+    fun isTeaser(gameID: String, container: DependencyContainer): Boolean =
+        lapsed(container) && lapsedGames.drop(1).contains(gameID)
+
+    /** GA `trigger` for an automatic report. */
+    fun trigger(gameID: String, container: DependencyContainer): String {
+        if (isLastLook(gameID, container)) return "last_look"
+        return if (trialEnd(container) != null) "trial" else "habit"
+    }
+}
+
+/** "Your AI coach stops tomorrow" — Home card for a trial with renewal off. */
+@Composable
+fun KeepCoachCard(endsAt: Instant, onKeep: () -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val day = endsAt.atZone(zone).toLocalDate()
+    val today = LocalDate.now(zone)
+    val title = if (day == today) "Your AI coach stops today"
+        else if (day == today.plusDays(1)) "Your AI coach stops tomorrow"
+        else "Your AI coach stops in 2 days"
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Sys.green.opacity(0.12))
+            .border(1.dp, Sys.green.opacity(0.5), shape)
+            .clickable { onKeep() }.testTag("keepCoach").padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Sys.green, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = Sys.headline, color = Sys.primary)
+            Text("Your free trial is ending and renewal is off. Keep your coach to get a review of every game.",
+                 style = Sys.footnote, color = Sys.secondary)
+            Text("Keep my coach", style = Sys.subheadline.weight(FontWeight.SemiBold), color = Sys.green,
+                 modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Sys.tertiary, modifier = Modifier.size(16.dp))
     }
 }

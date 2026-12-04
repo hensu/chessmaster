@@ -77,6 +77,16 @@ final class AnalysisViewModel {
     }
 
     var isPremium: Bool { container?.entitlements.isPremium ?? false }
+    /// Premium, or the one free report after a trial ended (TrialCoach).
+    var coachUnlocked: Bool {
+        guard let container else { return false }
+        return container.entitlements.isPremium || TrialCoach.isLastLook(game.id, container: container)
+    }
+    /// A locked "your coach found N mistakes" game after a trial ended.
+    var isTrialTeaser: Bool {
+        guard let container, !container.entitlements.isPremium else { return false }
+        return TrialCoach.isTeaser(game.id, container: container)
+    }
     var coachingAvailable: Bool { container?.sync.isConfigured ?? false }
 
     /// Requests the AI coaching report. Free players get one per week —
@@ -84,14 +94,16 @@ final class AnalysisViewModel {
     func requestCoaching(automatic: Bool = false) {
         guard let container else { return }
         // Engine analysis is free; the AI coaching report is a paid feature.
-        guard container.entitlements.isPremium else {
-            paywallSource = "coaching"
+        guard coachUnlocked else {
+            paywallSource = isTrialTeaser ? "trial_teaser" : "coaching"
             showPaywall = true
             return
         }
         guard !coachingLoading, coachingReport == nil else { return }
         if automatic {
-            container.sync.track("auto_coach_started", ["plan": container.entitlements.plan.rawValue, "trigger": "habit"])
+            container.sync.track("auto_coach_started", [
+                "plan": container.entitlements.plan.rawValue,
+                "trigger": TrialCoach.trigger(for: game.id, container: container)])
         } else {
             CoachHabit.coachingRequested()
             container.sync.track("coaching_requested")
