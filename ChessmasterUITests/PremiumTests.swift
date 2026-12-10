@@ -31,7 +31,7 @@ final class PremiumTests: XCTestCase {
                       "the Get AI Coaching CTA should be present for free users")
         if !coach.isHittable { app.swipeUp() }
         coach.tap()
-        XCTAssertTrue(app.staticTexts["Choose your coach"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Upgrade your coach"].waitForExistence(timeout: 5),
                       "tapping the AI coach should show the paywall")
     }
 

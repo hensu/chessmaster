@@ -262,8 +262,19 @@ enum TrialCoach {
         if forced == "trial" || forced == "keep" { return Date().addingTimeInterval(86_400) }
         guard container.entitlements.isPremium,
               let end = container.entitlements.trialEndsAt, end > Date() else { return nil }
-        UserDefaults.standard.set(end, forKey: trialEndKey)
+        remember(end)
         return end
+    }
+
+    /// Writes only when the value changed. This is read from HomeScreen's
+    /// body, and any UserDefaults write re-renders its @AppStorage: an
+    /// unconditional write here looped body forever and froze the app for
+    /// every player in a trial (1.0.11 build 73).
+    private static func remember(_ end: Date) {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: trialEndKey) as? Date != end {
+            defaults.set(end, forKey: trialEndKey)
+        }
     }
 
     /// The trial's end when the player has switched renewal off and it is
