@@ -541,6 +541,7 @@ class SyncService(
             VerifiedSubscription(
                 offerCode = (body?.get("offer_code") as? JsonPrimitive)?.content == "true",
                 trialEndsAt = if (isTrial) expires?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } else null,
+                expiresAt = expires?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() },
             )
         } catch (e: CancellationException) {
             throw e
@@ -552,7 +553,7 @@ class SyncService(
 
     /** What Google Play told the backend about a purchase that the billing library
      *  does not tell the app: whether it came from a promo code, and its trial end. */
-    data class VerifiedSubscription(val offerCode: Boolean, val trialEndsAt: Instant?)
+    data class VerifiedSubscription(val offerCode: Boolean, val trialEndsAt: Instant?, val expiresAt: Instant? = null)
 
     /** The player's name as friends see it (auth `full_name`/`name` metadata;
      *  Google fills it, Apple only on first authorization, email never). */

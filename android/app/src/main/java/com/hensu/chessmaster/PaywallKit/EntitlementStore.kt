@@ -140,6 +140,13 @@ class EntitlementStore {
      */
     var autoRenewOff: Boolean by mutableStateOf(false)
         private set
+    /**
+     * When the active plan's current period ends (trial or paid). The billing
+     * library has no expiry, so a paid period's end comes from the backend's
+     * verification (`serverFacts`); nil until that answers.
+     */
+    var expiresAt: Instant? by mutableStateOf(null)
+        private set
 
     /**
      * True once a current subscription came from a Google Play promo code
@@ -239,6 +246,7 @@ class EntitlementStore {
         }
         autoRenewOff = bestPurchase?.isAutoRenewing == false
         trialEndsAt = trialEnd ?: owned.firstNotNullOfOrNull { serverFacts[it.purchaseToken]?.trialEndsAt }
+        expiresAt = bestPurchase?.let { serverFacts[it.purchaseToken]?.expiresAt } ?: trialEndsAt
         redeemedOfferCode = owned.any { serverFacts[it.purchaseToken]?.offerCode == true }
         apply(best)
         for (purchase in owned) registerWithBackend(purchase)
@@ -274,6 +282,7 @@ class EntitlementStore {
             serverFacts[purchase.purchaseToken] = facts
             if (facts.offerCode) redeemedOfferCode = true
             if (trialEndsAt == null && facts.trialEndsAt?.isAfter(Instant.now()) == true) trialEndsAt = facts.trialEndsAt
+            if (purchase.purchaseToken == latestPurchaseToken && facts.expiresAt != null) expiresAt = facts.expiresAt
         }
     }
 

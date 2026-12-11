@@ -269,6 +269,21 @@ fun ProfileScreen() {
                             ProfileLabel("Upgrade — Platinum or Diamond", CrownFill, tint = profileGold, textColor = profileGold)
                         }
                 }
+                if (container.entitlements.isPremium) {
+                    membershipStatus(container.entitlements)?.let { status ->
+                        row(testTag = "membershipStatus") { Text(status, style = Sys.footnote, color = Sys.secondary) }
+                    }
+                    // Google Play's subscription page: change plan, turn renewal on or off, cancel.
+                    row(onClick = {
+                        container.sync.track("manage_subscription_tapped")
+                        val sku = container.entitlements.latestProductID
+                        Platform.openURL(
+                            if (sku == null) Platform.manageSubscriptionsURL
+                            else "https://play.google.com/store/account/subscriptions?sku=$sku&package=com.hensu.chessmaster")
+                    }, testTag = "manageSubscription") {
+                        Text("Manage subscription", style = Sys.body, color = Sys.accent)
+                    }
+                }
             }
 
             ProfileSection("Game") {
@@ -425,6 +440,18 @@ private class ProfileRows {
             content: @Composable RowScope.() -> Unit) {
         entries += Entry(onClick, enabled, testTag, content)
     }
+}
+
+/** "Free trial · ends Dec 17, then renews" / "Active · renews Jan 4" / "Ends Jan 4 · will not renew". */
+private fun membershipStatus(entitlements: EntitlementStore): String? {
+    val end = entitlements.expiresAt ?: return null
+    val day = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        .withZone(java.time.ZoneId.systemDefault()).format(end)
+    if (entitlements.trialEndsAt != null) {
+        return if (entitlements.autoRenewOff) "Free trial · ends $day, will not renew"
+        else "Free trial · ends $day, then renews"
+    }
+    return if (entitlements.autoRenewOff) "Ends $day · will not renew" else "Active · renews $day"
 }
 
 /** Section("Header") { rows }: an uppercase header over a rounded card whose rows are split by separators. */
