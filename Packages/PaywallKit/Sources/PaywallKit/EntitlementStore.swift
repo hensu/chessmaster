@@ -65,6 +65,9 @@ public final class EntitlementStore {
     /// (Settings → Subscriptions): it ends at the period's end unless they
     /// turn it back on.
     public private(set) var autoRenewOff = false
+    /// When the active plan's current period ends (trial or paid); nil for
+    /// the free plan and debug overrides.
+    public private(set) var expiresAt: Date?
 
     private var updatesTask: Task<Void, Never>?
 
@@ -100,6 +103,7 @@ public final class EntitlementStore {
         }
         autoRenewOff = await Self.renewalOff(for: bestTransaction)
         trialEndsAt = trialEnd
+        expiresAt = bestTransaction?.expirationDate
         redeemedOfferCode = viaCode
         apply(best)
     }

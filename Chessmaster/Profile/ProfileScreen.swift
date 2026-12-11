@@ -1,5 +1,6 @@
 // Chessmaster — GPL-3.0-or-later
 import SwiftUI
+import StoreKit
 import Charts
 import ChessDomain
 import EngineKit
@@ -159,6 +160,16 @@ struct ProfileScreen: View {
                             .foregroundStyle(Self.gold)
                     }
                 }
+                if container.entitlements.isPremium {
+                    if let status = membershipStatus {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("membershipStatus")
+                    }
+                    Button("Manage subscription") { manageSubscription() }
+                        .accessibilityIdentifier("manageSubscription")
+                }
             }
 
             Section("Game") {
@@ -293,6 +304,32 @@ struct ProfileScreen: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Please check your connection and try again.")
+        }
+    }
+
+    /// "Free trial · ends Dec 17, then renews" / "Renews Jan 4" / "Ends Jan 4".
+    private var membershipStatus: String? {
+        let entitlements = container.entitlements
+        guard let end = entitlements.expiresAt else { return nil }
+        let day = end.formatted(.dateTime.month(.abbreviated).day())
+        if entitlements.trialEndsAt != nil {
+            return entitlements.autoRenewOff
+                ? "Free trial · ends \(day), will not renew"
+                : "Free trial · ends \(day), then renews"
+        }
+        return entitlements.autoRenewOff ? "Ends \(day) · will not renew" : "Active · renews \(day)"
+    }
+
+    /// Apple's subscription screen: change plan (upgrade or downgrade),
+    /// turn renewal on or off, cancel.
+    private func manageSubscription() {
+        container.sync.track("manage_subscription_tapped")
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive })
+        else { return }
+        Task {
+            try? await AppStore.showManageSubscriptions(in: scene)
+            await container.entitlements.refresh()
         }
     }
 
