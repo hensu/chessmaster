@@ -22,6 +22,8 @@ public struct PaywallScreen: View {
     let onClose: (() -> Void)?
     /// Hides the close button this long before fading it in (onboarding).
     let closeDelay: Duration
+    /// Title under the crown.
+    let headline: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showClose = false
@@ -45,7 +47,8 @@ public struct PaywallScreen: View {
         onPurchaseVerify: ((String) async -> Void)? = nil,
         onPurchaseCancelled: (() -> Void)? = nil,
         onClose: (() -> Void)? = nil,
-        closeDelay: Duration = .zero
+        closeDelay: Duration = .zero,
+        headline: String = "Upgrade your coach"
     ) {
         self.entitlements = entitlements
         self.appAccountToken = appAccountToken
@@ -54,6 +57,7 @@ public struct PaywallScreen: View {
         self.onPurchaseCancelled = onPurchaseCancelled
         self.onClose = onClose
         self.closeDelay = closeDelay
+        self.headline = headline
     }
 
     private func close() {
@@ -96,8 +100,9 @@ public struct PaywallScreen: View {
                     Image(systemName: "crown.fill")
                         .font(.system(size: 40))
                         .foregroundStyle(Self.crownGold)
-                    Text("Upgrade your coach")
+                    Text(headline)
                         .font(.title.bold())
+                        .multilineTextAlignment(.center)
                     periodToggle
                     tierCard(.diamond, title: "Diamond", badge: "MOST POPULAR", features: [
                         "Every review by our most advanced AI",

@@ -3,11 +3,18 @@ import SwiftUI
 import BoardUI
 import ChessDomain
 import ChessKit
+import PersistenceKit
 
 /// Cal AI-style onboarding: one question per screen (back arrow + progress
 /// bar, big left-aligned headline, option cards, pinned capsule CTA), a
 /// computed "chess score" reveal, a promise, then account creation. The
 /// quiz runs once; sign-in greets every signed-out launch after that.
+///
+/// **Play first** (`app_config` flag `play_first`): more than half of new
+/// accounts never played a game (Dec 2026), after the full quiz, sign-up and
+/// the upgrade sheet. With the flag on the quiz is three questions, then one
+/// game with its free engine review, then sign-up, then the AI coach's review
+/// of that game (the free first one, `FirstReview`), then the upgrade sheet.
 struct WelcomeScreen: View {
     @Environment(DependencyContainer.self) private var container
     let onDone: () -> Void
@@ -15,11 +22,19 @@ struct WelcomeScreen: View {
     @AppStorage("onboarding.quizDone") private var quizDone = false
     @AppStorage("onboarding.selfRating") private var selfRating = 0
     @AppStorage("onboarding.goal") private var goal = ""
+    /// Play first: the game played during onboarding (id), kept so a
+    /// relaunch before sign-up still leads to its review.
+    @AppStorage("onboarding.firstGame") private var firstGameID = ""
+    @State private var playFirst = false
+    @State private var showFirstGame = false
+    /// Built once when Play is tapped (the level seeds itself on first read).
+    @State private var firstGameConfig = GameConfig()
+    @State private var firstGameStarted: Date?
 
     private enum Step: Int, CaseIterable {
         case landing
         case goal, experience, rating, opening, midgame, endgame, hero, rivals, source
-        case computing, score, promise, signup, name, paywall
+        case computing, score, promise, firstGame, signup, name, review, paywall
     }
     @State private var step: Step = .landing
 
@@ -46,7 +61,7 @@ struct WelcomeScreen: View {
             switch step {
             case .landing:
                 LandingScreen(
-                    onGetStarted: { advance(to: .goal) },
+                    onGetStarted: { getStarted() },
                     onSignedIn: {
                         // Existing account — no quiz, no onboarding paywall.
                         quizDone = true
@@ -63,7 +78,7 @@ struct WelcomeScreen: View {
                     ("leaf.fill", "I'm new to chess", "new"),
                     ("clock.fill", "A year or two", "some"),
                     ("crown.fill", "Many years", "years"),
-                ]) { advance(to: .rating) }
+                ], back: playFirst ? .landing : nil) { advance(to: .rating) }
             case .rating:
                 ratingPage
             case .opening:
@@ -105,15 +120,20 @@ struct WelcomeScreen: View {
                     ("brand-google", "Google", "google"),
                     ("brand-reddit", "Reddit", "reddit"),
                     ("ellipsis.circle", "Something else", "other"),
-                ]) { startComputing() }
+                ], back: playFirst ? .rating : nil) { startComputing() }
             case .computing:
                 computingPage
             case .score:
                 scorePage
             case .promise:
                 promisePage
+            case .firstGame:
+                firstGamePage
+            case .review:
+                reviewPage
             case .signup:
                 SignupPage(
+                    firstGame: firstGame,
                     onSignedIn: {
                         if container.sync.displayName == nil {
                             withAnimation { step = .name }
@@ -128,8 +148,25 @@ struct WelcomeScreen: View {
             case .name:
                 NameScreen(source: "onboarding", onDone: afterName)
             case .paywall:
-                AppPaywall(source: "onboarding", onClose: onDone, closeDelay: .seconds(6))
+                AppPaywall(source: "onboarding", onClose: onDone, closeDelay: .seconds(6),
+                           headline: firstGame != nil ? "Get this after every game" : "Upgrade your coach")
             }
+        }
+        .fullScreenCover(isPresented: $showFirstGame, onDismiss: firstGameClosed) {
+            NavigationStack {
+                GameScreen(config: firstGameConfig, firstGame: true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Skip") {
+                                container.sync.track("first_game_skipped")
+                                showFirstGame = false
+                            }
+                        }
+                    }
+            }
+            .environment(container)
+            .environment(container.learnProgress)
+            .preferredColorScheme(.light)   // one look from quiz to upgrade sheet
         }
         .preferredColorScheme(.light)   // Cal AI tone: quiz is always light
         .onAppear {
@@ -153,8 +190,160 @@ struct WelcomeScreen: View {
     private func afterName() {
         if container.entitlements.isPremium {
             onDone()
+        } else if firstGame != nil, step != .review {
+            // The coach runs by itself when the review opens; it is this
+            // account's free first review.
+            container.sync.track("quiz_step", ["step": "review"])
+            withAnimation { step = .review }
         } else {
             withAnimation { step = .paywall }
+        }
+    }
+
+    // MARK: - Play first
+
+    /// Get Started: read the flag once it has loaded (RootView fetches it at
+    /// launch; a fast tap on a fresh install can beat the fetch).
+    private func getStarted() {
+        Task { @MainActor in
+            for _ in 0..<20 where container.sync.flags.isEmpty {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            let args = ProcessInfo.processInfo.arguments
+            playFirst = args.contains("--play-first")
+                || (container.sync.flag("play_first") && !args.contains("--reset-welcome"))
+            advance(to: playFirst ? .experience : .goal)
+        }
+    }
+
+    /// The onboarding game, once it is finished and long enough to review.
+    private var firstGame: GameRecord? {
+        guard !firstGameID.isEmpty else { return nil }
+        return try? container.games.game(id: firstGameID)
+    }
+
+    /// An untimed game against the level the three answers suggest.
+    private func makeFirstGameConfig() -> GameConfig {
+        let level = AdaptiveLevel.level(
+            for: .classical, rating: container.ratings.rating(for: .classical), recentGames: [])
+        return GameConfig(
+            playerColor: .white,
+            opponent: .engine(level: level.level),
+            engineBlunderProbability: level.blunderProbability)
+    }
+
+    /// The pitch for the game: the board the coach will mark up, three
+    /// short promises, one button.
+    private var firstGamePage: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 8)
+            // Gone while the game is up: two boards would answer to the
+            // same accessibility labels.
+            if showFirstGame {
+                Color.clear.frame(height: 270)
+            } else {
+                firstGameHero
+                    .frame(maxWidth: 270)
+                    .layoutPriority(-1)
+            }
+            Text("Play one game.\nMeet your coach.")
+                .font(.system(size: 32, weight: .bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 26)
+            VStack(alignment: .leading, spacing: 18) {
+                featureRow("slider.horizontal.3", "Set to your level",
+                           "Plays at your strength. No clock.")
+                featureRow("scope", "Every mistake, on the board",
+                           "Your move, and the better one.")
+                featureRow("sparkles", "Your first coach review is free",
+                           "Clear advice to use in your next game.")
+            }
+            .padding(.horizontal, 36)
+            .padding(.top, 24)
+            Spacer(minLength: 8)
+            CapsuleCTA(label: "Play", enabled: true) {
+                container.sync.track("first_game_opened")
+                firstGameConfig = makeFirstGameConfig()
+                firstGameStarted = .now
+                showFirstGame = true
+            }
+            .accessibilityIdentifier("firstGamePlay")
+            Button("Skip for now") {
+                container.sync.track("first_game_skipped")
+                firstGameClosed()
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 14)
+        }
+    }
+
+    private static let coachEmerald = Color(red: 0.063, green: 0.725, blue: 0.506)
+
+    /// A middlegame marked the way the coach marks it: red for the move
+    /// played, green for the better one.
+    private var firstGameHero: some View {
+        let session = GameSession(config: GameConfig(
+            startFEN: "r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 1",
+            opponent: .humanLocal))
+        return BoardView(
+            pieces: session.boardPieces,
+            arrows: [BoardArrow(from: .f3, to: .g5, color: .red.opacity(0.85)),
+                     BoardArrow(from: .c1, to: .e3, color: .green.opacity(0.85))],
+            showsCoordinates: false,
+            interactive: false
+        )
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 22, y: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityHidden(true)
+    }
+
+    private func featureRow(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: icon)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Self.coachEmerald)
+                .frame(width: 34)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The game cover closed (finished, skipped or aborted): on to sign-up.
+    /// Only a finished game of 16+ plies gets the coach's review after it.
+    private func firstGameClosed() {
+        quizDone = true
+        if let started = firstGameStarted,
+           let game = try? container.games.recentGames(limit: 1).first,
+           game.startedAt >= started.addingTimeInterval(-1),
+           game.termination != "aborted",
+           (GameReplay(pgn: game.pgn)?.plies.count ?? 0) >= 16 {
+            firstGameID = game.id
+        }
+        container.sync.track("quiz_step", ["step": firstGameID.isEmpty ? "first_game_none" : "first_game_done"])
+        withAnimation { step = .signup }
+    }
+
+    /// After sign-up: the coach's review of the onboarding game, then the
+    /// upgrade sheet.
+    @ViewBuilder
+    private var reviewPage: some View {
+        if let game = firstGame {
+            FirstReviewScreen(game: game) { afterName() }
+        } else {
+            Color.clear.onAppear { afterName() }
         }
     }
 
@@ -170,6 +359,7 @@ struct WelcomeScreen: View {
         subtitle: String? = nil,
         selection: Binding<String>,
         options: [(icon: String, label: String, value: String)],
+        back: Step? = nil,
         onContinue: @escaping () -> Void
     ) -> some View {
         QuizScaffold(
@@ -179,7 +369,7 @@ struct WelcomeScreen: View {
             canContinue: !selection.wrappedValue.isEmpty,
             onBack: {
                 container.sync.track("quiz_back", ["from": String(describing: step)])
-                withAnimation { step = Step(rawValue: step.rawValue - 1) ?? .landing }
+                withAnimation { step = back ?? Step(rawValue: step.rawValue - 1) ?? .landing }
             },
             onContinue: onContinue
         ) {
@@ -234,7 +424,7 @@ struct WelcomeScreen: View {
                 container.sync.track("quiz_back", ["from": "rating"])
                 withAnimation { step = .experience }
             },
-            onContinue: { advance(to: .opening) }
+            onContinue: { advance(to: playFirst ? .source : .opening) }
         ) {
             VStack(spacing: 20) {
                 OptionCard(icon: "questionmark.circle", label: "I've never had a rating",
@@ -262,7 +452,8 @@ struct WelcomeScreen: View {
             opening: opening, midgame: midgame, endgame: endgame
         )
         selfRating = computedScore
-        withAnimation { step = .computing }
+        // Play first: no score reveal; the game is next.
+        withAnimation { step = playFirst ? .firstGame : .computing }
         container.sync.track("quiz_completed", [
             "goal": goal, "experience": experience,
             "rating_known": notSure ? "no" : "yes",
@@ -271,6 +462,7 @@ struct WelcomeScreen: View {
             "hero": hero, "rivals": rivals, "source": source,
             "computed_score": String(computedScore),
         ])
+        guard !playFirst else { return }
         Task { @MainActor in
             // ~5s so the % counter and checklist read as real work.
             for tick in 1...50 {
@@ -608,6 +800,9 @@ struct CapsuleCTA: View {
 /// outlined Google/email pills.
 private struct SignupPage: View {
     @Environment(DependencyContainer.self) private var container
+    /// Play first: the finished game that is waiting for the coach.
+    var firstGame: GameRecord?
+    private var coachReady: Bool { firstGame != nil }
     /// Sign-up is required to continue — called once a session exists.
     let onSignedIn: () -> Void
     /// "Already have an account? Sign In" — skips the onboarding paywall.
@@ -619,15 +814,23 @@ private struct SignupPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Save your progress")
+            Text(coachReady ? "Your coach is ready" : "Save your progress")
                 .font(.system(size: 34, weight: .bold))
                 .padding(.horizontal, 28)
                 .padding(.top, 70)
-            Text("Every game, your score and coaching reports — synced automatically.")
+            Text(coachReady
+                 ? "Create your free account to read your AI coach's review. The first one is free."
+                 : "Every game, your score and coaching reports — synced automatically.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 28)
                 .padding(.top, 8)
+
+            if let firstGame {
+                CoachTeaserCard(game: firstGame)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 28)
+            }
 
             Spacer()
 

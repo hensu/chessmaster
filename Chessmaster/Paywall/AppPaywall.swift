@@ -11,6 +11,7 @@ struct AppPaywall: View {
     /// Set when shown inline (onboarding) rather than as a sheet.
     var onClose: (() -> Void)? = nil
     var closeDelay: Duration = .zero
+    var headline: String = "Upgrade your coach"
     @Environment(DependencyContainer.self) private var container
 
     var body: some View {
@@ -26,7 +27,8 @@ struct AppPaywall: View {
                 container.sync.track("purchase_cancelled", ["source": source])
             },
             onClose: onClose,
-            closeDelay: closeDelay
+            closeDelay: closeDelay,
+            headline: headline
         )
         .onAppear { container.sync.track("paywall_viewed", ["source": source]) }
         .trackScreen("Paywall")

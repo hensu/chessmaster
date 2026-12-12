@@ -81,7 +81,16 @@ enum AdaptiveLevel {
         let stored = UserDefaults.standard.integer(forKey: levelKey(category))
         if stored >= 1 { return stored }
         let seed = baseLevel(rating: seedRating)
-        UserDefaults.standard.set(seed, forKey: levelKey(category))
+        // Home draws its level label behind the onboarding cover, before the
+        // player has said anything: keeping that guess would pin a new
+        // player to level 3 whatever the quiz says. Store only once there is
+        // something to go on.
+        let defaults = UserDefaults.standard
+        if seedRating.deviation < 250
+            || defaults.integer(forKey: "onboarding.selfRating") > 0
+            || defaults.bool(forKey: "onboarding.quizDone") {
+            defaults.set(seed, forKey: levelKey(category))
+        }
         return seed
     }
 

@@ -42,6 +42,7 @@
 		4A66156D57D8DD6CBA4B3627 /* LessonScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B14C01D3B7B71E766D5DE3 /* LessonScreen.swift */; };
 		4CCCA48C93366DE1F187A822 /* AdaptiveLevel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA15BBDFDCEDCBA351FC319C /* AdaptiveLevel.swift */; };
 		4EBD9EB23560EDCB54FA4F34 /* PostGameInsightsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1073E71D7E9DC5D8D12430F /* PostGameInsightsTests.swift */; };
+		575E58F82AF47D45F2219836 /* PlayFirstTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0F7A10479EFF6996DFEBCE /* PlayFirstTests.swift */; };
 		5A8FC47D9A434B5B78808F64 /* StreakNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C0147B49877B7A9A7FF87E /* StreakNotifier.swift */; };
 		5C8594B674D07145EB2D5112 /* AnalysisKit in Frameworks */ = {isa = PBXBuildFile; productRef = BE0C52D0D0988BDDA92D098E /* AnalysisKit */; };
 		5CBED84720194D0CF7A0314E /* GoogleSignInHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E081E4FE6684A66AF57062 /* GoogleSignInHelper.swift */; };
@@ -89,6 +90,7 @@
 		E5B215B3C064E59D4208205F /* PushRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909AD89092D6C75E48CFADBC /* PushRegistration.swift */; };
 		EA8EB2E9BFB442533A28E4F8 /* LandingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28A8E7645E6614A3EEBF363B /* LandingScreen.swift */; };
 		EB64CCFD387DAC5B01106BAE /* StockfishNets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1727D1DE66BFC75B4B794D2 /* StockfishNets.swift */; };
+		FD54F469A9047A2CBEF027AF /* FirstReviewScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED834094BD52AFAD479E67F1 /* FirstReviewScreen.swift */; };
 		FD885D1AA14F4B268A1BE0C7 /* PaywallKit in Frameworks */ = {isa = PBXBuildFile; productRef = CD6F22630D95EE1E9AC9C2A1 /* PaywallKit */; };
 /* End PBXBuildFile section */
 
@@ -147,6 +149,7 @@
 		735B6699DB3002683E63C648 /* AudioKitChess */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AudioKitChess; path = Packages/AudioKitChess; sourceTree = SOURCE_ROOT; };
 		76A502CAA1DED324BE769D30 /* PremiumTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremiumTests.swift; sourceTree = "<group>"; };
 		7951C83C4A4AA5FBAF2D634A /* StoreShotsTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreShotsTest.swift; sourceTree = "<group>"; };
+		7B0F7A10479EFF6996DFEBCE /* PlayFirstTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayFirstTests.swift; sourceTree = "<group>"; };
 		7E7E9AA29FB65B0FF792B46F /* GamePersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePersistence.swift; sourceTree = "<group>"; };
 		7FF5EC897345FA9EC1D2B846 /* ChessmasterUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ChessmasterUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8497047242D4B503E798971A /* PaywallKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PaywallKit; path = Packages/PaywallKit; sourceTree = SOURCE_ROOT; };
@@ -186,6 +189,7 @@
 		E2C0147B49877B7A9A7FF87E /* StreakNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreakNotifier.swift; sourceTree = "<group>"; };
 		E57E8B133FB2BC6AD3F69FE3 /* landing-demo.mp4 */ = {isa = PBXFileReference; path = "landing-demo.mp4"; sourceTree = "<group>"; };
 		EA15BBDFDCEDCBA351FC319C /* AdaptiveLevel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLevel.swift; sourceTree = "<group>"; };
+		ED834094BD52AFAD479E67F1 /* FirstReviewScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstReviewScreen.swift; sourceTree = "<group>"; };
 		F42DB7C22C6DAF6190D0EBA6 /* AppPaywall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaywall.swift; sourceTree = "<group>"; };
 		F6658F822F21189C7130E7C3 /* ClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockTests.swift; sourceTree = "<group>"; };
 		F7CA4FAB5A8888A81F2A83A6 /* PersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
@@ -223,6 +227,7 @@
 				01D4C1A10BC55419D63A6B5F /* LiveBackendTests.swift */,
 				D118C3CC3859CE67056E5F1F /* LiveCoachingTests.swift */,
 				F7CA4FAB5A8888A81F2A83A6 /* PersistenceTests.swift */,
+				7B0F7A10479EFF6996DFEBCE /* PlayFirstTests.swift */,
 				2DA50D27BA130D5806655A0C /* PlayFlowTests.swift */,
 				B1073E71D7E9DC5D8D12430F /* PostGameInsightsTests.swift */,
 				76A502CAA1DED324BE769D30 /* PremiumTests.swift */,
@@ -356,6 +361,7 @@
 			isa = PBXGroup;
 			children = (
 				C97E5D9350FECD9CCE642DE5 /* AppleSignInButton.swift */,
+				ED834094BD52AFAD479E67F1 /* FirstReviewScreen.swift */,
 				07E081E4FE6684A66AF57062 /* GoogleSignInHelper.swift */,
 				28A8E7645E6614A3EEBF363B /* LandingScreen.swift */,
 				31CE520A95AE37A96254AF81 /* MiniMoveBoard.swift */,
@@ -610,6 +616,7 @@
 				3DFBEFF36A868A89156EF6F2 /* DailyPuzzle.swift in Sources */,
 				B1AFA194E3FE9DAF35E10C0A /* DependencyContainer.swift in Sources */,
 				28BF18AF731C5DE8FC05D43B /* EngineOpponent.swift in Sources */,
+				FD54F469A9047A2CBEF027AF /* FirstReviewScreen.swift in Sources */,
 				49E67BFCAF9CE136B938D7AB /* FriendGame.swift in Sources */,
 				BBB8CF63DB42DF51872EECC9 /* FriendLobbySheet.swift in Sources */,
 				1530D59563962BFA7EBB11E4 /* GamePersistence.swift in Sources */,
@@ -657,6 +664,7 @@
 				1C15A204DE9A5C82FE0F1661 /* LiveBackendTests.swift in Sources */,
 				40BE60BAF733DE51E4C6C425 /* LiveCoachingTests.swift in Sources */,
 				AEEFBCBEDB338FE3CCA7749D /* PersistenceTests.swift in Sources */,
+				575E58F82AF47D45F2219836 /* PlayFirstTests.swift in Sources */,
 				C6E025F78BECB4593428EC6B /* PlayFlowTests.swift in Sources */,
 				4EBD9EB23560EDCB54FA4F34 /* PostGameInsightsTests.swift in Sources */,
 				3B3A88763AE458296EB4C7EF /* PremiumTests.swift in Sources */,
@@ -713,7 +721,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = BD3U76LB98;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -819,7 +827,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = BD3U76LB98;
 				ENABLE_NS_ASSERTIONS = NO;

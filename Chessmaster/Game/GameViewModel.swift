@@ -23,6 +23,9 @@ final class GameViewModel {
     var trainingOriginal: String?
     /// Retry-training board arrows (red = played, green = suggested).
     var trainingArrows: [BoardArrow] = []
+    /// Onboarding's first game: a new player may study the board for a while,
+    /// so the idle abort is off.
+    var firstGame = false
     /// Aborts idle games: no first move from the player within 20 seconds.
     private var firstMoveAbortTask: Task<Void, Never>?
     var rematchRequested = false
@@ -163,7 +166,7 @@ final class GameViewModel {
         // Lichess-style abort: a game nobody starts playing shouldn't count.
         // Training replays are exempt (thinking there is the whole point),
         // and friend games have an Abort button instead.
-        if !isTraining && !isFriendGame {
+        if !isTraining && !isFriendGame && !firstGame {
             firstMoveAbortTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(20))
                 guard let self, self.session.status.isPlaying else { return }

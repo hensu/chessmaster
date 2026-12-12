@@ -12,7 +12,8 @@ struct ChessmasterApp: App {
     init() {
         if ProcessInfo.processInfo.arguments.contains("--reset-welcome") {
             for key in ["welcome.completed", "onboarding.quizDone",
-                        "onboarding.selfRating", "onboarding.goal"] {
+                        "onboarding.selfRating", "onboarding.goal",
+                        "onboarding.firstGame", "firstReview.used"] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }

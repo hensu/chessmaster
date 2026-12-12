@@ -14,6 +14,9 @@ struct AnalysisScreen: View {
     private let source: String
     /// Opened from the proactive first report: land on the report itself.
     private let scrollToCoaching: Bool
+    /// Onboarding's first game, before the account exists: tapping the coach
+    /// hands control back (sign-up comes next) and nothing is generated here.
+    private let coachGate: (() -> Void)?
     /// onAppear re-fires when the training cover dismisses; count one open.
     @State private var trackedOpen = false
     /// Drives the breathing emerald glow on the coaching CTA.
@@ -22,11 +25,12 @@ struct AnalysisScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(game: GameRecord, openAtWorstMoment: Bool = false, source: String = "history",
-         scrollToCoaching: Bool = false) {
+         scrollToCoaching: Bool = false, coachGate: (() -> Void)? = nil) {
         _model = State(initialValue: AnalysisViewModel(game: game))
         self.openAtWorstMoment = openAtWorstMoment
         self.source = source
         self.scrollToCoaching = scrollToCoaching
+        self.coachGate = coachGate
     }
 
     var body: some View {
@@ -170,7 +174,12 @@ struct AnalysisScreen: View {
             .padding(.horizontal)
         } else if model.coachingAvailable {
             Button {
-                model.requestCoaching()
+                if let coachGate {
+                    container.sync.track("coaching_requested", ["source": "first_game"])
+                    coachGate()
+                } else {
+                    model.requestCoaching()
+                }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "sparkles")
@@ -181,6 +190,8 @@ struct AnalysisScreen: View {
                             .font(.headline)
                             .foregroundStyle(.white)
                         Text(teaserTitle != nil ? "Unlock the full review · Premium"
+                             : model.isFirstFree
+                             ? "Your first review is free"
                              : model.coachUnlocked
                              ? "Personal notes on every mistake"
                              : "Personal notes on every mistake · Premium")

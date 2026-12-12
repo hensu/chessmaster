@@ -8,13 +8,17 @@ import PersistenceKit
 struct GameScreen: View {
     @State private var model: GameViewModel
     @State private var analyzedGame: GameRecord?
+    /// Onboarding's first game (see WelcomeScreen).
+    private var firstGame = false
     @Environment(\.dismiss) private var dismiss
     @Environment(DependencyContainer.self) private var container
 
     init(config: GameConfig, advice: String? = nil, originalOutcome: String? = nil,
-         arrows: [BoardArrow] = []) {
+         arrows: [BoardArrow] = [], firstGame: Bool = false) {
+        self.firstGame = firstGame
         _model = State(initialValue: {
             let model = GameViewModel(config: config)
+            model.firstGame = firstGame
             model.trainingAdvice = advice
             model.trainingOriginal = originalOutcome
             model.trainingArrows = arrows
@@ -82,7 +86,7 @@ struct GameScreen: View {
             bottomBar
         }
         .padding(.horizontal, 8)
-        .navigationTitle(model.title)
+        .navigationTitle(firstGame ? "Your first game" : model.title)
         .trackScreen("Game")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.session.status.isPlaying)
@@ -99,10 +103,12 @@ struct GameScreen: View {
         }
         .fullScreenCover(item: $analyzedGame) { game in
             NavigationStack {
-                AnalysisScreen(game: game, openAtWorstMoment: true, source: "post_game")
+                AnalysisScreen(game: game, openAtWorstMoment: true,
+                               source: firstGame ? "first_game" : "post_game",
+                               coachGate: firstGame ? { analyzedGame = nil; dismiss() } : nil)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Close") {
+                            Button(firstGame ? "Continue" : "Close") {
                                 analyzedGame = nil
                                 dismiss()
                             }
@@ -110,6 +116,8 @@ struct GameScreen: View {
                     }
             }
             .environment(container)
+            // Onboarding is light from the quiz to the upgrade sheet.
+            .preferredColorScheme(firstGame ? .light : nil)
         }
         .onAppear {
             model.attach(container: container)

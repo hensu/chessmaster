@@ -52,6 +52,11 @@ final class AnalysisViewModel {
 
     func attach(container: DependencyContainer) {
         self.container = container
+        // A player who already has a report somewhere used their free one.
+        if !container.entitlements.isPremium,
+           (try? container.games.recentGames(limit: 50))?.contains(where: { $0.coachingJSON != nil }) == true {
+            FirstReview.markUsed()
+        }
         restoreRemoteReportIfNeeded()
     }
 
@@ -80,7 +85,14 @@ final class AnalysisViewModel {
     /// Premium, or the one free report after a trial ended (TrialCoach).
     var coachUnlocked: Bool {
         guard let container else { return false }
-        return container.entitlements.isPremium || TrialCoach.isLastLook(game.id, container: container)
+        return container.entitlements.isPremium
+            || TrialCoach.isLastLook(game.id, container: container)
+            || isFirstFree
+    }
+    /// A free player's first review ever is free (FirstReview).
+    var isFirstFree: Bool {
+        guard let container else { return false }
+        return coachingReport == nil && FirstReview.isFree(container: container)
     }
     /// A locked "your coach found N mistakes" game after a trial ended.
     var isTrialTeaser: Bool {
@@ -111,6 +123,7 @@ final class AnalysisViewModel {
         coachingLoading = true
         coachingError = nil
         let gameID = game.id
+        let firstFree = isFirstFree
         Task { @MainActor [weak self] in
             do {
                 guard let sync = self?.container?.sync else { return }
@@ -118,12 +131,21 @@ final class AnalysisViewModel {
                 self?.coachingReport = report
                 if let report {
                     self?.persistReport(report)
+                    FirstReview.markUsed()
                 } else {
                     self?.coachingError = "The coach couldn't analyze this game."
                 }
             } catch {
-                // Premium is confirmed before we get here; any failure is a
-                // transient backend/model hiccup and the report is retryable.
+                // The free first review was refused: this account already
+                // had its review (another device, an earlier install).
+                if firstFree, await self?.container?.sync.hasCompletedCoachingReport() == true {
+                    FirstReview.markUsed()
+                    self?.coachingLoading = false
+                    self?.paywallSource = "coaching"
+                    self?.showPaywall = true
+                    return
+                }
+                // Otherwise a transient backend/model hiccup; retryable.
                 self?.coachingError = "The coach is taking a moment — tap to try again."
             }
             self?.coachingLoading = false

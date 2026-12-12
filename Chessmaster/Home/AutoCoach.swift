@@ -337,7 +337,32 @@ enum TrialCoach {
     @MainActor
     static func trigger(for gameID: String, container: DependencyContainer) -> String {
         if isLastLook(gameID, container: container) { return "last_look" }
+        if FirstReview.isFree(container: container) { return "first_free" }
         return trialEnd(container: container) != nil ? "trial" : "habit"
+    }
+}
+
+/// The first AI review is free. More than half of new accounts never played
+/// a game and 3% ever saw a review (Dec 2026), because the coach sat behind
+/// the upgrade sheet. A free player who has never had a report gets one; the
+/// server allows exactly one per account (`generate-coaching-report`).
+enum FirstReview {
+    private static let usedKey = "firstReview.used"
+
+    /// Whether this player's next report is the free one. Local only: the
+    /// server has the last word, and `refused()` records a no.
+    @MainActor
+    static func isFree(container: DependencyContainer) -> Bool {
+        !container.entitlements.isPremium
+            && container.sync.isConfigured
+            && !UserDefaults.standard.bool(forKey: usedKey)
+    }
+
+    /// A report exists (this one, or an earlier one found on the device).
+    static func markUsed() {
+        if !UserDefaults.standard.bool(forKey: usedKey) {
+            UserDefaults.standard.set(true, forKey: usedKey)
+        }
     }
 }
 
