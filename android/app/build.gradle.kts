@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // Kept in step with the iOS app (project.yml MARKETING_VERSION); versionCode is Android's own.
-        versionCode = 11
+        versionCode = 12
         versionName = "1.0.14"
 
         // Same Supabase project and GA4 property as the iOS app (project.yml). The anon key is

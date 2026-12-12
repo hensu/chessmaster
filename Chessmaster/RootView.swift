@@ -60,9 +60,18 @@ struct RootView: View {
     }
 
     private func askNotificationsIfSubscribed() {
-        guard container.entitlements.isPremium, container.sync.isSignedIn,
-              !welcomePresented else { return }
-        askNotifications()
+        guard container.entitlements.isPremium else {
+            NotificationPermission.resetNudge(source: "subscribed")
+            return
+        }
+        guard container.sync.isSignedIn, !welcomePresented,
+              !ProcessInfo.processInfo.arguments.contains("--uitest") else { return }
+        Task {
+            // Never asked: the system prompt. Turned off: our own alert, once
+            // per subscription.
+            await NotificationPermission.askOrNudge(source: "subscribed", sync: container.sync)
+            ReengagementNotifier.refresh(container: container)
+        }
     }
 
     /// Joins the game behind an invite link once the session is known;

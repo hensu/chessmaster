@@ -289,7 +289,13 @@ class GameViewModel(
                             !App.arguments.contains("--uitest") &&
                             (normalizedResult(result) == "win" || games.size >= 3)
                         ) {
-                            scope.launch { NotificationPermission.requestFullIfNeeded() }
+                            // By the 3rd game a player who turned notifications
+                            // off is asked once more (our own alert → settings).
+                            val sync = container?.sync
+                            scope.launch {
+                                if (games.size >= 3 && sync != null) NotificationPermission.askOrNudge("games", sync)
+                                else NotificationPermission.requestFullIfNeeded()
+                            }
                         }
                         if (normalizedResult(result) == "win" && container != null) {
                             ReviewPrompt.maybeRequest(if (isFriendGame) "friend_win" else "win", container)

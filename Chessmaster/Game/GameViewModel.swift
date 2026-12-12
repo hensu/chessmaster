@@ -254,7 +254,13 @@ final class GameViewModel {
                     if case .engine = session.config.opponent,
                        !ProcessInfo.processInfo.arguments.contains("--uitest"),
                        normalizedResult(result) == "win" || games.count >= 3 {
-                        Task { await NotificationPermission.requestFullIfNeeded() }
+                        // By the 3rd game a player who turned notifications
+                        // off is asked once more (our own alert → Settings).
+                        if games.count >= 3, let sync = container?.sync {
+                            Task { await NotificationPermission.askOrNudge(source: "games", sync: sync) }
+                        } else {
+                            Task { await NotificationPermission.requestFullIfNeeded() }
+                        }
                     }
                     if normalizedResult(result) == "win", let container {
                         ReviewPrompt.maybeRequest(trigger: isFriendGame ? "friend_win" : "win", container: container)

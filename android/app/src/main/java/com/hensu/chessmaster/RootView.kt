@@ -175,8 +175,17 @@ fun RootView() {
     }
 
     fun askNotificationsIfSubscribed() {
-        if (!container.entitlements.isPremium || !container.sync.isSignedIn || welcomePresented) return
-        askNotifications()
+        if (!container.entitlements.isPremium) {
+            NotificationPermission.resetNudge("subscribed")
+            return
+        }
+        if (!container.sync.isSignedIn || welcomePresented || App.arguments.contains("--uitest")) return
+        scope.launch {
+            // Never asked: the system prompt. Turned off: our own alert, once
+            // per subscription.
+            NotificationPermission.askOrNudge("subscribed", container.sync)
+            ReengagementNotifier.refresh(container)
+        }
     }
 
     fun syncPlanProperties() {
@@ -253,6 +262,20 @@ fun RootView() {
         container.entitlements.refresh()
     }
 
+    NotificationPermission.nudge?.let { source ->
+        Alert(
+            "Turn on notifications?",
+            if (source == "subscribed")
+                "Your AI coach will tell you when a game review is ready and before your trial ends."
+            else
+                "Get a heads-up when your rating climbs, your streak is on the line, or a friend challenges you.",
+            confirm = "Open Settings", cancel = "Not now",
+            onConfirm = {
+                container.sync.track("notif_nudge_tapped", mapOf("source" to source))
+                NotificationPermission.openSettings()
+            },
+            onDismiss = { NotificationPermission.nudge = null })
+    }
     if (welcomePresented) FullScreenCover(onDismiss = { welcomePresented = false }) {
         WelcomeScreen {
             welcomePresented = false
