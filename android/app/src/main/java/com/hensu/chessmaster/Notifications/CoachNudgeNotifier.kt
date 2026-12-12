@@ -15,6 +15,8 @@ import java.time.ZoneId
  *
  * - "coach-ready": next day at the player's usual play hour.
  * - "coach-trial-end": the day before the free trial ends (trial only).
+ * - "coach-play" / "coach-play-2": a trial with no game for the coach to
+ *   review yet: tomorrow and two days later, asking for one game.
  * - "coach-trial-keep": the day before a trial with renewal off ends (see TrialCoach).
  *
  * Rescheduled on the same hooks as ReengagementNotifier (launch,
@@ -24,6 +26,7 @@ object CoachNudgeNotifier {
     private const val readyID = "coach-ready"
     private const val trialEndID = "coach-trial-end"
     private const val trialKeepID = "coach-trial-keep"
+    private val playIDs = listOf("coach-play", "coach-play-2")
 
     fun refresh(container: DependencyContainer) {
         if (App.arguments.contains("--uitest")) return
@@ -42,21 +45,24 @@ object CoachNudgeNotifier {
             val trialEndsAt = TrialCoach.trialEnd(container)
             val reportWaiting = trialEndsAt != null && CoachHabit.dueGame(container) != null
             val keepEnd = if (trialEndsAt != null && container.entitlements.autoRenewOff) trialEndsAt else null
-            if (!(neverCoached || reportWaiting || keepEnd != null)) {
+            // Free trial with nothing to review: the coach needs a game first.
+            val needsGame = trialEndsAt != null && !neverCoached && !reportWaiting
+            if (!(neverCoached || reportWaiting || keepEnd != null || needsGame)) {
                 cancelAll(); return@launch
             }
             val hour = ReengagementNotifier.usualPlayHour(games)
             schedule(ready = neverCoached || reportWaiting,
                      trialEndsAt = if (neverCoached) trialEndsAt else null,
-                     keepEnd = keepEnd, hour = hour)
+                     keepEnd = keepEnd, playBefore = if (needsGame) trialEndsAt else null, hour = hour)
         }
     }
 
     fun cancelAll() {
-        LocalNotifications.cancel(listOf(readyID, trialEndID, trialKeepID))
+        LocalNotifications.cancel(listOf(readyID, trialEndID, trialKeepID) + playIDs)
     }
 
-    private fun schedule(ready: Boolean, trialEndsAt: Instant?, keepEnd: Instant?, hour: Int) {
+    private fun schedule(ready: Boolean, trialEndsAt: Instant?, keepEnd: Instant?,
+                         playBefore: Instant?, hour: Int) {
         if (!LocalNotifications.authorized) return
         cancelAll()
         val zone = ZoneId.systemDefault()
@@ -70,6 +76,18 @@ object CoachNudgeNotifier {
                     "See where your last game turned — and how to play it better next time."
                 else
                     "See where your last game turned — and how to play it better. It's included in your free trial.")
+        }
+
+        // No game to review yet: ask for one, tomorrow and two days after
+        // (each launch or finished game reschedules or cancels these).
+        if (playBefore != null) {
+            for ((id, days) in playIDs.zip(listOf(1L, 3L))) {
+                val fire = now.atZone(zone).plusDays(days).withHour(hour).withMinute(0).withSecond(0).withNano(0).toInstant()
+                if (fire >= playBefore) continue
+                add(id, fire, "coach_play",
+                    "Your AI coach is waiting ♟️",
+                    "Play one game and get a full review of it: where it turned and what to do next time. It's included in your free trial.")
+            }
         }
 
         // The day before the trial ends — their last chance to see the value

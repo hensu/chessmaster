@@ -47,6 +47,24 @@ struct RootView: View {
         welcomePresented = !onboarded && !container.sync.isSignedIn && container.sync.isConfigured
     }
 
+    /// Ask for notifications up front: when onboarding ends, and for
+    /// subscribers (trial or paid) on launch. Waiting for a win meant a trial
+    /// player who never finished a game was never asked, so no nudge (local
+    /// or push) could reach them.
+    private func askNotifications() {
+        guard !ProcessInfo.processInfo.arguments.contains("--uitest") else { return }
+        Task {
+            await NotificationPermission.requestFullIfNeeded()
+            ReengagementNotifier.refresh(container: container)
+        }
+    }
+
+    private func askNotificationsIfSubscribed() {
+        guard container.entitlements.isPremium, container.sync.isSignedIn,
+              !welcomePresented else { return }
+        askNotifications()
+    }
+
     /// Joins the game behind an invite link once the session is known;
     /// asks for sign-in first when needed.
     private func handleInvite() {
@@ -195,10 +213,12 @@ struct RootView: View {
                 await container.sync.verifySubscription(jws: jws)
             }
             decideWelcome()
+            askNotificationsIfSubscribed()
         }
         .onChange(of: container.sync.sessionRestored) { _, _ in
             decideWelcome()
             handleInvite()
+            askNotificationsIfSubscribed()
         }
         .onChange(of: container.pendingInviteCode) { _, _ in handleInvite() }
         // A purchase made before signing in (or under a previous account)
@@ -207,6 +227,7 @@ struct RootView: View {
         .onChange(of: container.entitlements.plan) { _, plan in
             container.sync.userProperties["premium"] = plan != .free ? "true" : "false"
             container.sync.userProperties["plan"] = plan.rawValue
+            askNotificationsIfSubscribed()
         }
         .onChange(of: container.sync.isSignedIn) { _, signedIn in
             guard signedIn else { return }
@@ -222,8 +243,11 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $welcomePresented) {
-            WelcomeScreen { welcomePresented = false }
-                .environment(container)
+            WelcomeScreen {
+                welcomePresented = false
+                askNotifications()
+            }
+            .environment(container)
         }
         .fullScreenCover(isPresented: friendGamePresented) {
             if let link = container.activeFriendGame {

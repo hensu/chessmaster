@@ -9,6 +9,8 @@ import UserNotifications
 ///
 /// - "coach-ready": next day at the player's usual play hour.
 /// - "coach-trial-end": the day before the free trial ends (trial only).
+/// - "coach-play" / "coach-play-2": a trial with no game for the coach to
+///   review yet: tomorrow and two days later, asking for one game.
 ///
 /// Rescheduled on the same hooks as ReengagementNotifier (launch,
 /// background, after games); cancelled once the player has a report.
@@ -17,6 +19,7 @@ enum CoachNudgeNotifier {
     private static let readyID = "coach-ready"
     private static let trialEndID = "coach-trial-end"
     private static let trialKeepID = "coach-trial-keep"
+    private static let playIDs = ["coach-play", "coach-play-2"]
 
     static func refresh(container: DependencyContainer) {
         guard !ProcessInfo.processInfo.arguments.contains("--uitest") else { return }
@@ -28,23 +31,26 @@ enum CoachNudgeNotifier {
         let trialEndsAt = TrialCoach.trialEnd(container: container)
         let reportWaiting = trialEndsAt != nil && CoachHabit.dueGame(container: container) != nil
         let keepEnd = trialEndsAt != nil && container.entitlements.autoRenewOff ? trialEndsAt : nil
-        guard neverCoached || reportWaiting || keepEnd != nil else {
+        // Free trial with nothing to review: the coach needs a game first.
+        let needsGame = trialEndsAt != nil && !neverCoached && !reportWaiting
+        guard neverCoached || reportWaiting || keepEnd != nil || needsGame else {
             cancelAll(); return
         }
         let hour = ReengagementNotifier.usualPlayHour(games: games)
         Task {
             await schedule(ready: neverCoached || reportWaiting,
                            trialEndsAt: neverCoached ? trialEndsAt : nil,
-                           keepEnd: keepEnd, hour: hour)
+                           keepEnd: keepEnd, playBefore: needsGame ? trialEndsAt : nil, hour: hour)
         }
     }
 
     static func cancelAll() {
         UNUserNotificationCenter.current()
-            .removePendingNotificationRequests(withIdentifiers: [readyID, trialEndID, trialKeepID])
+            .removePendingNotificationRequests(withIdentifiers: [readyID, trialEndID, trialKeepID] + playIDs)
     }
 
-    private static func schedule(ready: Bool, trialEndsAt: Date?, keepEnd: Date?, hour: Int) async {
+    private static func schedule(ready: Bool, trialEndsAt: Date?, keepEnd: Date?,
+                                 playBefore: Date?, hour: Int) async {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
@@ -59,6 +65,19 @@ enum CoachNudgeNotifier {
                       body: trialEndsAt == nil
                         ? "See where your last game turned — and how to play it better next time."
                         : "See where your last game turned — and how to play it better. It's included in your free trial.")
+        }
+
+        // No game to review yet: ask for one, tomorrow and two days after
+        // (each launch or finished game reschedules or cancels these).
+        if let playBefore {
+            for (id, days) in zip(playIDs, [1, 3]) {
+                guard let base = cal.date(byAdding: .day, value: days, to: now),
+                      let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: base),
+                      fire < playBefore else { continue }
+                await add(id: id, at: fire, reason: "coach_play",
+                          title: "Your AI coach is waiting ♟️",
+                          body: "Play one game and get a full review of it: where it turned and what to do next time. It's included in your free trial.")
+            }
         }
 
         // The day before the trial ends — their last chance to see the value

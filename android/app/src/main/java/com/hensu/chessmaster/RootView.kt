@@ -160,6 +160,25 @@ fun RootView() {
         }
     }
 
+    /**
+     * Ask for notifications up front: when onboarding ends, and for
+     * subscribers (trial or paid) on launch. Waiting for a win meant a trial
+     * player who never finished a game was never asked, so no nudge (local
+     * or push) could reach them.
+     */
+    fun askNotifications() {
+        if (App.arguments.contains("--uitest")) return
+        scope.launch {
+            NotificationPermission.requestFullIfNeeded()
+            ReengagementNotifier.refresh(container)
+        }
+    }
+
+    fun askNotificationsIfSubscribed() {
+        if (!container.entitlements.isPremium || !container.sync.isSignedIn || welcomePresented) return
+        askNotifications()
+    }
+
     fun syncPlanProperties() {
         container.sync.userProperties["premium"] = if (container.entitlements.isPremium) "true" else "false"
         container.sync.userProperties["plan"] = container.entitlements.plan.rawValue
@@ -213,16 +232,18 @@ fun RootView() {
         container.entitlements.refresh()
         syncPlanProperties()
         decideWelcome()
+        askNotificationsIfSubscribed()
     }
     LaunchedEffect(container.sync.sessionRestored) {
         decideWelcome()
         handleInvite()
+        askNotificationsIfSubscribed()
     }
     LaunchedEffect(container.pendingInviteCode) { handleInvite() }
     // A purchase made before signing in (or under a previous account)
     // must attach to the account the moment it exists — launch-time
     // reconciliation alone misses sign-ins that happen mid-session.
-    LaunchedEffect(container.entitlements.plan) { syncPlanProperties() }
+    LaunchedEffect(container.entitlements.plan) { syncPlanProperties(); askNotificationsIfSubscribed() }
     LaunchedEffect(container.sync.isSignedIn) {
         if (!container.sync.isSignedIn) return@LaunchedEffect
         // Signed up / in to accept a friend's invite.
@@ -233,7 +254,10 @@ fun RootView() {
     }
 
     if (welcomePresented) FullScreenCover(onDismiss = { welcomePresented = false }) {
-        WelcomeScreen { welcomePresented = false }
+        WelcomeScreen {
+            welcomePresented = false
+            askNotifications()
+        }
     }
     container.activeFriendGame?.let { link ->
         FullScreenCover(onDismiss = { container.activeFriendGame = null }) {
