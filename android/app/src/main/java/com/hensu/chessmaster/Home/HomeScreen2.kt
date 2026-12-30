@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowCircleDown
 import androidx.compose.material.icons.rounded.ArrowCircleUp
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
@@ -286,6 +287,34 @@ internal fun HomeDailyPuzzleRow(state: HomeScreenState) {
         }
         if (streak > 0) {
             Text("🔥 $streak", style = Sys.subheadline.weight(FontWeight.Bold), color = Sys.primary)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Sys.tertiary,
+             modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Paid: the best move from a picture of a board. */
+@Composable
+internal fun HomeScanRow(state: HomeScreenState) {
+    val container = DependencyContainer.shared
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Sys.secondaryGroupedBackground)
+            .clickable {
+                AppRouter.shared.openScan()
+            }
+            .testTag("scanBoard")
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = Sys.green, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Scan Your Board", style = Sys.headline, color = Sys.primary)
+            Text("Snap a board, get the move", style = Sys.subheadline, color = Sys.secondary)
+        }
+        if (!container.entitlements.isPremium) {
+            Icon(CrownFill, contentDescription = "Premium", tint = HomeScreenState.offerGold,
+                 modifier = Modifier.size(18.dp))
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Sys.tertiary,
              modifier = Modifier.size(18.dp))

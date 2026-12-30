@@ -5,6 +5,12 @@
     <!-- Local notifications: streak savers, come-back nudges, "your AI coach is ready". -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Scan/BoardCamera.kt; phones without a camera can still choose a photo. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
     <queries>
         <!-- Analysis/CoachVoice.kt: the text-to-speech engine that reads the coach's notes. -->
         <intent>

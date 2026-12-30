@@ -40,10 +40,14 @@ struct HomeScreen: View {
     /// free months earned by inviting (App Store offer codes).
     @State private var showFriendLobby = false
     @State private var dailyPuzzle: Puzzle?
+    #if DEBUG
+    @State private var scanPreviewed = false
+    #endif
     @State private var openFriendGames: [FriendGameState] = []
     @State private var waitingInvite: FriendGameState?
     @State private var rewards: [ReferralReward] = []
     @Environment(DependencyContainer.self) private var container
+    @Environment(AppRouter.self) private var router
 
     /// Referral codes a subscriber already tapped to redeem (see rewardCard).
     private static let claimedRewardsKey = "referral.claimedCodes"
@@ -155,6 +159,8 @@ struct HomeScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("playFriend")
 
+                scanRow
+
                 gameOptionsBar
             }
             .padding(.horizontal)
@@ -225,6 +231,12 @@ struct HomeScreen: View {
             #if DEBUG
             if let reward = FriendPreview.reward { rewards = [reward] }
             if let game = FriendPreview.waitingGame { waitingInvite = game }
+            #endif
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--preview-scan") }), !scanPreviewed {
+                scanPreviewed = true
+                router.selectedTab = .scan
+            }
             #endif
             evaluateSignupNudge()
             isVisible = true
@@ -583,6 +595,40 @@ struct HomeScreen: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("dailyPuzzle")
         }
+    }
+
+    /// Paid: the best move from a picture of a board.
+    private var scanRow: some View {
+        Button {
+            router.selectedTab = .scan
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "camera.viewfinder")
+                    .font(.title3)
+                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Scan Your Board").font(.headline)
+                    Text("Snap a board, get the move")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !container.entitlements.isPremium {
+                    Image(systemName: "crown.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Self.offerGold)
+                        .accessibilityLabel("Premium")
+                }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("scanBoard")
     }
 
     private func streakChip(_ emoji: String, _ label: String) -> some View {

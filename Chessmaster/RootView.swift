@@ -141,19 +141,19 @@ struct RootView: View {
             .tabItem { Label("Play", systemImage: "checkerboard.rectangle") }
             .tag(AppTab.play)
 
+            NavigationStack(path: $router.scanPath) {
+                ScanScreen()
+                    .upgradeCrown(source: "crown_scan")
+            }
+            .tabItem { Label("Scan", systemImage: "camera.viewfinder") }
+            .tag(AppTab.scan)
+
             NavigationStack(path: $router.learnPath) {
                 LearnScreen()
                     .upgradeCrown(source: "crown_learn")
             }
             .tabItem { Label("Learn", systemImage: "puzzlepiece.extension") }
             .tag(AppTab.learn)
-
-            NavigationStack(path: $router.historyPath) {
-                HistoryScreen()
-                    .upgradeCrown(source: "crown_history")
-            }
-            .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-            .tag(AppTab.history)
 
             NavigationStack(path: $router.profilePath) {
                 ProfileScreen()

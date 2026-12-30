@@ -16,7 +16,12 @@ import kotlin.time.Duration
  * without it the paywall dismisses the sheet it is in.
  */
 @Composable
-fun AppPaywall(source: String, onClose: (() -> Unit)? = null, closeDelay: Duration = Duration.ZERO) {
+fun AppPaywall(
+    source: String,
+    onClose: (() -> Unit)? = null,
+    closeDelay: Duration = Duration.ZERO,
+    headline: String = "Upgrade your coach",
+) {
     val container = DependencyContainer.shared
 
     PaywallScreen(
@@ -32,6 +37,7 @@ fun AppPaywall(source: String, onClose: (() -> Unit)? = null, closeDelay: Durati
         },
         onClose = onClose,
         closeDelay = closeDelay,
+        headline = headline,
     )
     LaunchedEffect(Unit) {
         container.sync.track("paywall_viewed", mapOf("source" to source))

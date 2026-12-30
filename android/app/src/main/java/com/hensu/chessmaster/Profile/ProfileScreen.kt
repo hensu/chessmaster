@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Star
@@ -163,6 +164,12 @@ fun ProfileScreen() {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
         ) {
+            ProfileSection("Games") {
+                row(onClick = { nav.push { HistoryScreen() } }, testTag = "gameHistory") {
+                    ProfileLabel("Game history", Icons.Rounded.History, tint = Sys.green, textColor = Sys.primary)
+                }
+            }
+
             ProfileSection("Rating") {
                 row {
                     ProfileSegmented(
@@ -250,8 +257,16 @@ fun ProfileScreen() {
 
             ProfileSection("Membership") {
                 when (container.entitlements.plan) {
-                    Plan.diamond ->
+                    Plan.diamond -> {
                         row { ProfileLabel("Diamond — advanced AI coaching", CrownFill, tint = profileGold, textColor = profileGold) }
+                        // Our own plan list; Google Play's page can't be styled.
+                        row(onClick = {
+                            paywallSource = "profile_plans"
+                            showPaywall = true
+                        }, testTag = "seeAllPlans") {
+                            Text("See all plans", style = Sys.body, color = Sys.accent)
+                        }
+                    }
                     Plan.platinum -> {
                         row { ProfileLabel("Platinum active", CrownFill, tint = Sys.secondary, textColor = Sys.secondary) }
                         row(onClick = {
@@ -393,7 +408,9 @@ fun ProfileScreen() {
     }
 
     if (showPaywall) Sheet(onDismiss = { showPaywall = false }) {
-        AppPaywall(source = paywallSource, onClose = { showPaywall = false })
+        AppPaywall(source = paywallSource,
+                   headline = if (paywallSource == "profile_plans") "Choose your plan" else "Upgrade your coach",
+                   onClose = { showPaywall = false })
     }
     if (showAccountSheet) Sheet(onDismiss = { showAccountSheet = false }) {
         AccountSheet(sync = container.sync, onDismiss = { showAccountSheet = false })

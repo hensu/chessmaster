@@ -31,7 +31,8 @@ final class AnalysisUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
 
         // Open the game from History and analyze it.
-        app.tabBars.buttons["History"].tap()
+        app.tabBars.buttons["Profile"].tap()
+        app.buttons["gameHistory"].tap()
         let row = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Level 1'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

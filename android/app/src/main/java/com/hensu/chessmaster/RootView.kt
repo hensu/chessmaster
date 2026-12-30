@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -200,7 +200,7 @@ fun RootView() {
                 when (router.selectedTab) {
                     AppTab.play -> RootTab(router.playNav, "crown_play") { HomeScreen() }
                     AppTab.learn -> RootTab(router.learnNav, "crown_learn") { LearnScreen() }
-                    AppTab.history -> RootTab(router.historyNav, "crown_history") { HistoryScreen() }
+                    AppTab.scan -> RootTab(router.scanNav, "crown_scan") { ScanScreen() }
                     AppTab.profile -> RootTab(router.profileNav, "crown_profile") { ProfileScreen() }
                 }
             }
@@ -333,7 +333,7 @@ private fun RootTab(navigator: Navigator, crownSource: String, root: @Composable
     }
 }
 
-/** The TabView's bar: Play, Learn, History, Profile. Tapping the selected tab pops it to its root. */
+/** The TabView's bar: Play, Scan, Learn, Profile. Tapping the selected tab pops it to its root. */
 @Composable
 private fun RootTabBar(router: AppRouter) {
     Column(Modifier.fillMaxWidth().background(Sys.secondaryGroupedBackground)) {
@@ -343,8 +343,8 @@ private fun RootTabBar(router: AppRouter) {
             horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
         ) {
             RootTabItem(router, AppTab.play, "Play", Icons.Rounded.GridOn, router.playNav)
+            RootTabItem(router, AppTab.scan, "Scan", Icons.Rounded.CenterFocusStrong, router.scanNav)
             RootTabItem(router, AppTab.learn, "Learn", Icons.Rounded.Extension, router.learnNav)
-            RootTabItem(router, AppTab.history, "History", Icons.Rounded.History, router.historyNav)
             RootTabItem(router, AppTab.profile, "Profile", Icons.Rounded.AccountCircle, router.profileNav)
         }
     }
@@ -359,7 +359,9 @@ private fun androidx.compose.foundation.layout.RowScope.RootTabItem(
     Column(
         Modifier.weight(1f).testTag("tab_$label")
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (selected) navigator.popToRoot() else router.selectedTab = tab
+                if (selected) navigator.popToRoot()
+                else if (tab == AppTab.scan) router.openScan()
+                else router.selectedTab = tab
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

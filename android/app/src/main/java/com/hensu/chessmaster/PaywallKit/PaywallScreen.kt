@@ -129,6 +129,8 @@ fun PaywallScreen(
     onPurchaseCancelled: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     closeDelay: Duration = Duration.ZERO,
+    /** Title under the crown. */
+    headline: String = "Upgrade your coach",
 ) {
     val scope = rememberCoroutineScope()
     var showClose by remember { mutableStateOf(false) }
@@ -260,7 +262,7 @@ fun PaywallScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(CrownFill, contentDescription = null, tint = paywallCrownGold, modifier = Modifier.size(48.dp))
-            Text("Upgrade your coach", style = Sys.title.bold(), color = Sys.primary)
+            Text(headline, style = Sys.title.bold(), color = Sys.primary)
             PaywallPeriodToggle(isAnnual) { isAnnual = it }
             PaywallTierCard(
                 selected = tier == Plan.diamond, product = product(Plan.diamond, isAnnual),
@@ -268,6 +270,7 @@ fun PaywallScreen(
                 features = listOf(
                     "Every review by our most advanced AI",
                     "Coach's Overview across all your games",
+                    "300 board scans a month, first 100 2× faster",
                     "Highest limits, new features first",
                 ),
                 modifier = Modifier.padding(top = 6.dp),
@@ -279,6 +282,7 @@ fun PaywallScreen(
                     "Unlimited AI game reviews",
                     "Retry training + auto insights",
                     "5 advanced deep reviews a month",
+                    "100 board scans a month",
                 ),
             ) { tier = Plan.platinum }
             errorMessage?.let { Text(it, style = Sys.footnote, color = Sys.red) }

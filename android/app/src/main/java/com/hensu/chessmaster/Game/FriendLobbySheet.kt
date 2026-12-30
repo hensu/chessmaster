@@ -409,7 +409,7 @@ private fun FriendLobbySetup(model: FriendLobbyModel) {
 
 /** Picker(.segmented). */
 @Composable
-private fun FriendLobbySegmented(options: List<Pair<String, String>>, selection: String, onSelect: (String) -> Unit) {
+internal fun FriendLobbySegmented(options: List<Pair<String, String>>, selection: String, onSelect: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().background(Sys.tertiaryFill, RoundedCornerShape(9.dp)).padding(2.dp)) {
         for ((tag, title) in options) {
             val selected = tag == selection

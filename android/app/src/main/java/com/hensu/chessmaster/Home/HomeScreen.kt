@@ -101,6 +101,9 @@ internal class HomeScreenState {
 
     private val container: DependencyContainer get() = DependencyContainer.shared
 
+    /** --preview-scan opens the scan screen once. */
+    private var scanPreviewed = false
+
     private val autoStartConfig: GameConfig?
         get() {
             val arguments = App.arguments
@@ -148,6 +151,10 @@ internal class HomeScreenState {
         if (BuildConfig.DEBUG) {
             FriendPreview.reward?.let { rewards = listOf(it) }
             FriendPreview.waitingGame?.let { waitingInvite = it }
+        }
+        if (BuildConfig.DEBUG && !scanPreviewed && App.arguments.any { it.startsWith("--preview-scan") }) {
+            scanPreviewed = true
+            AppRouter.shared.selectedTab = AppTab.scan
         }
         evaluateSignupNudge()
         isVisible = true
@@ -570,6 +577,8 @@ fun HomeScreen() {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Sys.tertiary,
                          modifier = Modifier.size(18.dp))
                 }
+
+                HomeScanRow(state)
 
                 HomeGameOptionsBar(state)
             }

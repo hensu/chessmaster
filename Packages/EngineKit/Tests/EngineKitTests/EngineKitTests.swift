@@ -153,3 +153,27 @@ import Testing
         #expect(info?.pv.first == "a2a3")
     }
 }
+
+@Suite struct EquallyStrongTests {
+    private func move(_ uci: String, cp: Int? = nil, mate: Int? = nil) -> CandidateMove {
+        CandidateMove(moveUCI: uci, scoreCp: cp, scoreMate: mate)
+    }
+
+    @Test func keepsOnlyMovesLevelWithTheBest() {
+        let moves = [move("e2e4", cp: 35), move("d2d4", cp: 30), move("g1f3", cp: 14)]
+        #expect(moves.equallyStrong().map(\.moveUCI) == ["e2e4", "d2d4"])
+        #expect([move("a1a8", cp: 500), move("a1a7", cp: 90)].equallyStrong().count == 1)
+        #expect([CandidateMove]().equallyStrong().isEmpty)
+    }
+
+    @Test func matesOnlyTieWithTheSameMate() {
+        let moves = [move("a", mate: 1), move("b", mate: 1), move("c", mate: 3), move("d", cp: 900)]
+        #expect(moves.equallyStrong().map(\.moveUCI) == ["a", "b"])
+        // Escaping a lost game beats being mated.
+        #expect([move("a", cp: -900), move("b", mate: -2)].equallyStrong().map(\.moveUCI) == ["a"])
+    }
+
+    @Test func limitsTheList() {
+        #expect((0..<5).map { move("m\($0)", cp: 0) }.equallyStrong().count == 3)
+    }
+}

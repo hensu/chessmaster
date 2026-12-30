@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class AppTab { play, learn, history, profile }
+enum class AppTab { play, scan, learn, profile }
 
 /**
  * Tab selection plus one navigation stack per tab. The Swift `playPath` (a NavigationPath) is
@@ -16,8 +16,18 @@ class AppRouter {
     var selectedTab: AppTab by mutableStateOf(AppTab.play)
     val playNav = Navigator()
     val learnNav = Navigator()
-    val historyNav = Navigator()
+    val scanNav = Navigator()
     val profileNav = Navigator()
+
+    /** Kept here so a scanned board survives switching tabs. */
+    val scanModel by lazy { ScanViewModel() }
+    /** The Scan tab was just opened: its screen goes straight to the camera. */
+    var scanOpened: Boolean by mutableStateOf(false)
+
+    fun openScan() {
+        selectedTab = AppTab.scan
+        scanOpened = true
+    }
 
     companion object { val shared by lazy { AppRouter() } }
 }

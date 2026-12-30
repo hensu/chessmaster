@@ -30,10 +30,20 @@ struct ProfileScreen: View {
     @AppStorage("play.colorChoice") private var colorChoice = "random"
     @AppStorage("appearance") private var appearance = "dark"
 
+    private enum Route: Hashable { case history }
+
     var body: some View {
         @Bindable var audio = container.audio
         @Bindable var voice = container.coachVoice
         List {
+            Section {
+                // By value: a plain link here breaks HistoryScreen's own links.
+                NavigationLink(value: Route.history) {
+                    Label("Game history", systemImage: "clock.arrow.circlepath")
+                }
+                .accessibilityIdentifier("gameHistory")
+            }
+
             Section("Rating") {
                 Picker("Category", selection: $category) {
                     ForEach(TimeControl.Category.allCases, id: \.self) {
@@ -141,6 +151,12 @@ struct ProfileScreen: View {
                 case .diamond:
                     Label("Diamond — advanced AI coaching", systemImage: "crown.fill")
                         .foregroundStyle(Self.gold)
+                    // Our own plan list; Apple's page can't be styled.
+                    Button("See all plans") {
+                        paywallSource = "profile_plans"
+                        showPaywall = true
+                    }
+                    .accessibilityIdentifier("seeAllPlans")
                 case .platinum:
                     Label("Platinum active", systemImage: "crown.fill")
                         .foregroundStyle(.secondary)
@@ -276,13 +292,15 @@ struct ProfileScreen: View {
                 }
             }
         }
+        .navigationDestination(for: Route.self) { _ in HistoryScreen() }
         .navigationTitle("Profile")
         .trackScreen("Profile")
         .onAppear(perform: reload)
         .task { accountEmail = await container.sync.accountEmail }
         .onChange(of: category) { reload() }
         .sheet(isPresented: $showPaywall) {
-            AppPaywall(source: paywallSource)
+            AppPaywall(source: paywallSource,
+                       headline: paywallSource == "profile_plans" ? "Choose your plan" : "Upgrade your coach")
         }
         .sheet(isPresented: $showAccountSheet) {
             AccountSheet(sync: container.sync)

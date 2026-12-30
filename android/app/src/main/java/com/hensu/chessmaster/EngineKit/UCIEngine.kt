@@ -302,3 +302,17 @@ class UCIEngine private constructor() {
         }
     }
 }
+
+/**
+ * The best move plus any that are just as good: within `tolerance`
+ * centipawns (about the engine's own noise in a short search), or mate in
+ * the same number of moves. Expects the engine's order, best first.
+ */
+fun List<CandidateMove>.equallyStrong(tolerance: Int = 20, limit: Int = 3): List<CandidateMove> {
+    val best = firstOrNull() ?: return emptyList()
+    val equal = filter { move ->
+        if (best.scoreMate != null || move.scoreMate != null) move.scoreMate == best.scoreMate
+        else best.scoreCp != null && move.scoreCp != null && best.scoreCp - move.scoreCp <= tolerance
+    }
+    return equal.ifEmpty { listOf(best) }.take(limit)
+}

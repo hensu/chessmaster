@@ -107,6 +107,7 @@ public struct PaywallScreen: View {
                     tierCard(.diamond, title: "Diamond", badge: "MOST POPULAR", features: [
                         "Every review by our most advanced AI",
                         "Coach's Overview across all your games",
+                        "300 board scans a month, first 100 2× faster",
                         "Highest limits, new features first",
                     ])
                     .padding(.top, 6)
@@ -114,6 +115,7 @@ public struct PaywallScreen: View {
                         "Unlimited AI game reviews",
                         "Retry training + auto insights",
                         "5 advanced deep reviews a month",
+                        "100 board scans a month",
                     ])
                     if let errorMessage {
                         Text(errorMessage).font(.footnote).foregroundStyle(.red)

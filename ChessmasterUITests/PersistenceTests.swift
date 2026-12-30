@@ -63,12 +63,15 @@ final class PersistenceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You lost"].waitForExistence(timeout: 5))
         app.buttons["Done"].firstMatch.tap()
 
-        app.tabBars.buttons["History"].tap()
+        app.tabBars.buttons["Profile"].tap()
+        app.buttons["gameHistory"].tap()
         let row = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Level 1'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "game should be listed in history")
 
-        app.tabBars.buttons["Profile"].tap()
+        app.navigationBars.buttons["Profile"].tap()
+        let losses = app.staticTexts["Losses"]
+        if !losses.waitForExistence(timeout: 2) { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["Losses"].waitForExistence(timeout: 5))
     }
 }

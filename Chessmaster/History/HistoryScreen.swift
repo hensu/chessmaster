@@ -26,11 +26,11 @@ struct HistoryScreen: View {
                     }
                     .onDelete(perform: delete)
                 }
-                .navigationDestination(for: String.self) { gameID in
-                    if let game = games.first(where: { $0.id == gameID }) {
-                        AnalysisScreen(game: game)
-                    }
-                }
+            }
+        }
+        .navigationDestination(for: String.self) { gameID in
+            if let game = games.first(where: { $0.id == gameID }) {
+                AnalysisScreen(game: game)
             }
         }
         .navigationTitle("History")

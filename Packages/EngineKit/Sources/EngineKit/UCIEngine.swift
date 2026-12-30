@@ -318,3 +318,18 @@ public actor UCIEngine {
             ? nil : info
     }
 }
+
+extension [CandidateMove] {
+    /// The best move plus any that are just as good: within `tolerance`
+    /// centipawns (about the engine's own noise in a short search), or mate in
+    /// the same number of moves. Expects the engine's order, best first.
+    public func equallyStrong(tolerance: Int = 20, limit: Int = 3) -> [CandidateMove] {
+        guard let best = first else { return [] }
+        let equal = filter { move in
+            if best.scoreMate != nil || move.scoreMate != nil { return move.scoreMate == best.scoreMate }
+            guard let top = best.scoreCp, let score = move.scoreCp else { return false }
+            return top - score <= tolerance
+        }
+        return Array((equal.isEmpty ? [best] : equal).prefix(limit))
+    }
+}

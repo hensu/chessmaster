@@ -39,7 +39,7 @@ porting anything. `../CLAUDE.md` describes what every part of the iOS app does.
 | `Bundle.main.url(forResource:)` + `Data(contentsOf:)` | `Assets.text("Learn/puzzles.json")`, `Assets.exists(path)` |
 | `JSONDecoder()` / `JSONEncoder()` | `AppJson` (kotlinx.serialization, unknown keys ignored) |
 | `NotificationCenter.default.post(name:)` / `.onReceive(...)` | `AppEvents.post("name")` / `OnAppEvent("name") { }` |
-| `NavigationStack { }` | `NavStack(navigator) { }` (each tab's navigator is in `AppRouter.shared`: `playNav`, `learnNav`, `historyNav`, `profileNav`) |
+| `NavigationStack { }` | `NavStack(navigator) { }` (each tab's navigator is in `AppRouter.shared`: `playNav`, `learnNav`, `scanNav`, `profileNav`) |
 | `NavigationLink { Dest() }`, `.navigationDestination(for:)`, `router.playPath.append(x)` | `LocalNav.current.push { Dest() }` / `AppRouter.shared.playNav.push { Dest(x) }` |
 | `@Environment(\.dismiss)` then `dismiss()` | `LocalNav.current.pop()` for a pushed screen; for a sheet or cover call its `onDismiss` (add an `onDismiss: () -> Unit` parameter to a view that is shown as a sheet/cover and dismisses itself) |
 | `.navigationTitle("X")` + `.toolbar { }` on a screen | wrap the screen in `ScreenScaffold("X", large = …, trailing = { ToolbarButton("Done") { } }) { content }` (UI/Chrome.kt: draws the bar, the back arrow when pushed, applies system-bar insets). A screen without a navigation bar handles insets itself (`Modifier.systemBarsPadding()`). |

@@ -268,7 +268,7 @@ struct FirstReviewScreen: View {
                 .font(.system(size: 28, weight: .bold))
                 .multilineTextAlignment(.center)
                 .padding(.top, 16)
-            Text("Your coach needs a little longer. Open this game in History and your free review will be waiting.")
+            Text("Your coach needs a little longer. Open this game in Profile, under Game history, and your free review will be waiting.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
