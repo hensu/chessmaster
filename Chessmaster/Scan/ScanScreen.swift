@@ -207,7 +207,7 @@ struct ScanScreen: View {
         BoardView(
             pieces: model.setup?.boardPieces ?? [],
             orientation: model.orientation,
-            arrows: model.suggestions.map(\.arrow),
+            arrows: model.arrows,
             interactive: false
         )
         .overlay { squarePicker }
@@ -327,12 +327,20 @@ struct ScanScreen: View {
             Text(model.suggestions.count == 1 ? "Best move" : "\(model.suggestions.count) equally strong moves")
                 .font(.headline)
             ForEach(model.suggestions) { move in
-                HStack(spacing: 12) {
-                    Text(move.san)
-                        .font(.title2.bold())
-                        .foregroundStyle(.green)
-                        .frame(minWidth: 70, alignment: .leading)
-                    Text(move.detail).font(.subheadline)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 12) {
+                        Text(move.san)
+                            .font(.title2.bold())
+                            .foregroundStyle(.green)
+                            .frame(minWidth: 70, alignment: .leading)
+                        Text(move.detail).font(.subheadline)
+                    }
+                    if let reason = move.reason { Text(reason).font(.subheadline) }
+                    if let reply = move.reply {
+                        Label(reply, systemImage: "ellipsis")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }

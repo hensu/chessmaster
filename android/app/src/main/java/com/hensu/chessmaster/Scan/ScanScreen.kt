@@ -244,7 +244,7 @@ private fun ScanBoard(model: ScanViewModel, onUpgrade: (String) -> Unit) {
         BoardView(
             pieces = model.setup?.boardPieces ?: emptyList(),
             orientation = model.orientation,
-            arrows = model.suggestions.map { it.arrow },
+            arrows = model.arrows,
             interactive = false,
         )
         ScanSquarePicker(model)
@@ -344,9 +344,13 @@ private fun ScanResult(model: ScanViewModel) {
         Text(if (model.suggestions.size == 1) "Best move" else "${model.suggestions.size} equally strong moves",
              style = Sys.headline, color = Sys.primary)
         for (move in model.suggestions) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(move.san, style = Sys.title2.bold(), color = Sys.green, modifier = Modifier.widthIn(min = 70.dp))
-                Text(move.detail, style = Sys.subheadline, color = Sys.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(move.san, style = Sys.title2.bold(), color = Sys.green, modifier = Modifier.widthIn(min = 70.dp))
+                    Text(move.detail, style = Sys.subheadline, color = Sys.primary)
+                }
+                move.reason?.let { Text(it, style = Sys.subheadline, color = Sys.primary) }
+                move.reply?.let { Text("••• $it", style = Sys.subheadline, color = Sys.orange) }
             }
         }
         model.evaluation?.let { Text(it, style = Sys.subheadline, color = Sys.secondary) }

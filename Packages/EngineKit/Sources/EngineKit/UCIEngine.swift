@@ -28,6 +28,15 @@ public struct CandidateMove: Sendable {
     public let moveUCI: String
     public let scoreCp: Int?
     public let scoreMate: Int?
+    /// The engine's expected line, starting with `moveUCI`.
+    public let line: [String]
+
+    public init(moveUCI: String, scoreCp: Int?, scoreMate: Int?, line: [String] = []) {
+        self.moveUCI = moveUCI
+        self.scoreCp = scoreCp
+        self.scoreMate = scoreMate
+        self.line = line
+    }
 
     /// Comparable value in centipawns; mates saturate the scale.
     public var value: Double {
@@ -216,15 +225,19 @@ public actor UCIEngine {
 
             var byRank: [Int: SearchInfo] = [:]
             _ = try await waitFor(timeoutMs: movetimeMs + 10000, command: go) { line in
-                if line.hasPrefix("info "), let parsed = Self.parseInfo(line),
+                if line.hasPrefix("info "), var parsed = Self.parseInfo(line),
                    !parsed.pv.isEmpty {
+                    // A cut-short line loses the reply: keep the longer one for the same move.
+                    if parsed.pv.count == 1, let known = byRank.values.first(where: { $0.pv.first == parsed.pv[0] }) {
+                        parsed.pv = known.pv
+                    }
                     byRank[parsed.multipv ?? 1] = parsed
                 }
                 return line.hasPrefix("bestmove")
             }
             return byRank.keys.sorted().compactMap { rank in
                 guard let info = byRank[rank], let move = info.pv.first else { return nil }
-                return CandidateMove(moveUCI: move, scoreCp: info.scoreCp, scoreMate: info.scoreMate)
+                return CandidateMove(moveUCI: move, scoreCp: info.scoreCp, scoreMate: info.scoreMate, line: info.pv)
             }
         }
     }

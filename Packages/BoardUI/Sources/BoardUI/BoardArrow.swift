@@ -10,11 +10,14 @@ public struct BoardArrow: Hashable, Sendable {
     public let from: Square
     public let to: Square
     public let color: Color
+    /// For a move that is only expected, such as the opponent's reply.
+    public let dotted: Bool
 
-    public init(from: Square, to: Square, color: Color) {
+    public init(from: Square, to: Square, color: Color, dotted: Bool = false) {
         self.from = from
         self.to = to
         self.color = color
+        self.dotted = dotted
     }
 }
 
@@ -37,8 +40,8 @@ struct ArrowsLayer: View {
         let end = SquareGeometry.center(of: arrow.to, squareSize: squareSize, orientation: orientation)
         let angle = atan2(end.y - start.y, end.x - start.x)
 
-        let headLength = squareSize * 0.38
-        let lineWidth = squareSize * 0.17
+        let headLength = squareSize * (arrow.dotted ? 0.26 : 0.38)
+        let lineWidth = squareSize * (arrow.dotted ? 0.12 : 0.17)
         // Stop the shaft where the arrowhead begins.
         let shaftEnd = CGPoint(
             x: end.x - cos(angle) * headLength * 0.8,
@@ -54,7 +57,8 @@ struct ArrowsLayer: View {
         context.stroke(
             shaft,
             with: .color(arrow.color.opacity(0.75)),
-            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round,
+                               dash: arrow.dotted ? [0.01, lineWidth * 1.8] : [])
         )
 
         var head = Path()

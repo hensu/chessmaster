@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.atan2
@@ -20,7 +21,11 @@ import kotlin.math.sin
  * A move arrow drawn over the board (lichess-style): red for the move
  * played at a mistake, green for the engine's better move.
  */
-data class BoardArrow(val from: Square, val to: Square, val color: Color)
+data class BoardArrow(
+    val from: Square, val to: Square, val color: Color,
+    /** For a move that is only expected, such as the opponent's reply. */
+    val dotted: Boolean = false,
+)
 
 /** `squareSize` is in pixels (the board measures itself in pixels). */
 @Composable
@@ -37,8 +42,8 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, squareSize: Float, orien
     val end = SquareGeometry.center(arrow.to, squareSize, orientation)
     val angle = atan2(end.y - start.y, end.x - start.x)
 
-    val headLength = squareSize * 0.38f
-    val lineWidth = squareSize * 0.17f
+    val headLength = squareSize * (if (arrow.dotted) 0.26f else 0.38f)
+    val lineWidth = squareSize * (if (arrow.dotted) 0.12f else 0.17f)
     // Stop the shaft where the arrowhead begins.
     val shaftEnd = Offset(
         x = end.x - cos(angle) * headLength * 0.8f,
@@ -54,6 +59,7 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, squareSize: Float, orien
         end = shaftEnd,
         strokeWidth = lineWidth,
         cap = StrokeCap.Round,
+        pathEffect = if (arrow.dotted) PathEffect.dashPathEffect(floatArrayOf(0.01f, lineWidth * 1.8f)) else null,
     )
 
     val head = Path()

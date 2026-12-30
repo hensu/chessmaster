@@ -15,6 +15,11 @@ final class ScanViewModel {
         let detail: String
         let arrow: BoardArrow
         let isCastling: Bool
+        /// Why the move is good, in one sentence.
+        let reason: String?
+        /// What the engine expects the opponent to play next.
+        let reply: String?
+        let replyArrow: BoardArrow?
     }
 
     private(set) var photo: UIImage?
@@ -24,6 +29,11 @@ final class ScanViewModel {
     private(set) var orientation: Piece.Color = .white
     var selected: Square?
     private(set) var suggestions: [Suggestion] = []
+    /// Every best move solid; the reply dotted, only to the first one so the
+    /// board stays readable. Our move is drawn on top.
+    var arrows: [BoardArrow] {
+        [suggestions.first?.replyArrow].compactMap { $0 } + suggestions.map(\.arrow)
+    }
     private(set) var evaluation: String?
     private(set) var message: String?
     /// Platinum's scans for the month are used up, and Diamond has more.
@@ -296,7 +306,7 @@ final class ScanViewModel {
             let best = await Self.search(fen: fen)
             guard !Task.isCancelled, let self else { return }
             thinking = false
-            suggestions = best.compactMap { Self.suggestion($0, fen: fen) }
+            suggestions = best.compactMap { Self.suggestion($0, setup: setup) }
             guard let first = best.first, !suggestions.isEmpty else {
                 message = "The engine couldn't finish. Please try again."
                 return
@@ -320,9 +330,9 @@ final class ScanViewModel {
         }
     }
 
-    private static func suggestion(_ candidate: CandidateMove, fen: String) -> Suggestion? {
+    private static func suggestion(_ candidate: CandidateMove, setup: BoardSetup) -> Suggestion? {
         guard let move = OpponentMove(uci: candidate.moveUCI) else { return nil }
-        let session = GameSession(config: GameConfig(startFEN: fen, opponent: .humanLocal))
+        let session = GameSession(config: GameConfig(startFEN: setup.fen, opponent: .humanLocal))
         session.start()
         guard let piece = session.piece(at: move.from) else { return nil }
         if session.attemptUserMove(from: move.from, to: move.to) == .needsPromotion {
@@ -333,9 +343,21 @@ final class ScanViewModel {
         var detail = "\(name(piece.kind)) from \(move.from.notation) to \(move.to.notation)"
         if let promotion = move.promotion { detail += ", becomes a \(name(promotion).lowercased())" }
         if castling { detail = played.san.hasPrefix("O-O-O") ? "Castle queenside" : "Castle kingside" }
+        var reply: String?, replyArrow: BoardArrow?
+        if candidate.line.count > 1, let next = OpponentMove(uci: candidate.line[1]) {
+            if session.attemptUserMove(from: next.from, to: next.to) == .needsPromotion {
+                session.completePromotion(to: next.promotion ?? .queen)
+            }
+            if session.moveHistory.count == 2, let answer = session.moveHistory.last {
+                reply = "\(name(setup.sideToMove.opposite)) likely plays \(answer.san)"
+                replyArrow = BoardArrow(from: next.from, to: next.to, color: .orange, dotted: true)
+            }
+        }
         return Suggestion(id: candidate.moveUCI, san: played.san, detail: detail,
                           arrow: BoardArrow(from: move.from, to: move.to, color: .green),
-                          isCastling: castling)
+                          isCastling: castling,
+                          reason: setup.reason(line: candidate.line, mate: candidate.scoreMate, score: candidate.scoreCp),
+                          reply: reply, replyArrow: replyArrow)
     }
 
     private static func evaluation(_ best: CandidateMove, side: Piece.Color) -> String {

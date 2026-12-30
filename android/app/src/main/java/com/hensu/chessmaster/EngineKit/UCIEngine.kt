@@ -32,7 +32,11 @@ data class SearchInfo(
 )
 
 /** One engine candidate move from a MultiPV search. */
-data class CandidateMove(val moveUCI: String, val scoreCp: Int?, val scoreMate: Int?) {
+data class CandidateMove(
+    val moveUCI: String, val scoreCp: Int?, val scoreMate: Int?,
+    /** The engine's expected line, starting with `moveUCI`. */
+    val line: List<String> = emptyList(),
+) {
     /** Comparable value in centipawns; mates saturate the scale. */
     val value: Double
         get() {
@@ -222,14 +226,18 @@ class UCIEngine private constructor() {
             waitFor(timeoutMs = movetimeMs + 10000, command = go) { line ->
                 if (line.startsWith("info ")) {
                     val parsed = parseInfo(line)
-                    if (parsed != null && parsed.pv.isNotEmpty()) byRank[parsed.multipv ?: 1] = parsed
+                    if (parsed != null && parsed.pv.isNotEmpty()) {
+                        // A cut-short line loses the reply: keep the longer one for the same move.
+                        val known = if (parsed.pv.size == 1) byRank.values.firstOrNull { it.pv.first() == parsed.pv[0] } else null
+                        byRank[parsed.multipv ?: 1] = if (known != null) parsed.copy(pv = known.pv) else parsed
+                    }
                 }
                 line.startsWith("bestmove")
             }
             byRank.keys.sorted().mapNotNull { rank ->
                 val info = byRank[rank] ?: return@mapNotNull null
                 val move = info.pv.firstOrNull() ?: return@mapNotNull null
-                CandidateMove(moveUCI = move, scoreCp = info.scoreCp, scoreMate = info.scoreMate)
+                CandidateMove(moveUCI = move, scoreCp = info.scoreCp, scoreMate = info.scoreMate, line = info.pv)
             }
         }
     }

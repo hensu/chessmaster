@@ -29,7 +29,20 @@ import kotlinx.coroutines.withContext
  */
 class ScanViewModel {
     /** `id` is the UCI move. */
-    data class Suggestion(val id: String, val san: String, val detail: String, val arrow: BoardArrow, val isCastling: Boolean)
+    data class Suggestion(
+        val id: String, val san: String, val detail: String, val arrow: BoardArrow, val isCastling: Boolean,
+        /** Why the move is good, in one sentence. */
+        val reason: String?,
+        /** What the engine expects the opponent to play next. */
+        val reply: String?, val replyArrow: BoardArrow?,
+    )
+
+    /**
+     * Every best move solid; the reply dotted, only to the first one so the
+     * board stays readable. Our move is drawn on top.
+     */
+    val arrows: List<BoardArrow>
+        get() = listOfNotNull(suggestions.firstOrNull()?.replyArrow) + suggestions.map { it.arrow }
 
     var photo by mutableStateOf<Bitmap?>(null)
         private set
@@ -300,7 +313,7 @@ class ScanViewModel {
             val best = search(fen)
             if (!isActive) return@launch
             thinking = false
-            suggestions = best.mapNotNull { suggestion(it, fen) }
+            suggestions = best.mapNotNull { suggestion(it, setup) }
             val first = best.firstOrNull()
             if (first == null || suggestions.isEmpty()) {
                 message = "The engine couldn't finish. Please try again."
@@ -331,9 +344,9 @@ class ScanViewModel {
             }
         }
 
-        private fun suggestion(candidate: CandidateMove, fen: String): Suggestion? {
+        private fun suggestion(candidate: CandidateMove, setup: BoardSetup): Suggestion? {
             val move = OpponentMove.of(candidate.moveUCI) ?: return null
-            val session = GameSession(GameConfig(startFEN = fen, opponent = GameConfig.Opponent.HumanLocal))
+            val session = GameSession(GameConfig(startFEN = setup.fen, opponent = GameConfig.Opponent.HumanLocal))
             session.start()
             val piece = session.piece(move.from) ?: return null
             if (session.attemptUserMove(move.from, move.to) == MoveOutcome.needsPromotion) {
@@ -344,7 +357,19 @@ class ScanViewModel {
             var detail = "${name(piece.kind)} from ${move.from.notation} to ${move.to.notation}"
             move.promotion?.let { detail += ", becomes a ${name(it).lowercase()}" }
             if (castling) detail = if (played.san.startsWith("O-O-O")) "Castle queenside" else "Castle kingside"
-            return Suggestion(candidate.moveUCI, played.san, detail, BoardArrow(move.from, move.to, Sys.green), castling)
+            var reply: String? = null
+            var replyArrow: BoardArrow? = null
+            candidate.line.getOrNull(1)?.let { OpponentMove.of(it) }?.let { next ->
+                if (session.attemptUserMove(next.from, next.to) == MoveOutcome.needsPromotion) {
+                    session.completePromotion(next.promotion ?: Piece.Kind.queen)
+                }
+                if (session.moveHistory.size == 2) {
+                    reply = "${name(setup.sideToMove.opposite)} likely plays ${session.moveHistory.last().san}"
+                    replyArrow = BoardArrow(next.from, next.to, Sys.orange, dotted = true)
+                }
+            }
+            return Suggestion(candidate.moveUCI, played.san, detail, BoardArrow(move.from, move.to, Sys.green), castling,
+                              setup.reason(candidate.line, candidate.scoreMate, candidate.scoreCp), reply, replyArrow)
         }
 
         private fun evaluation(best: CandidateMove, side: Piece.Color): String {

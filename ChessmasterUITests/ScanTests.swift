@@ -41,6 +41,17 @@ final class ScanTests: XCTestCase {
     }
 
     @MainActor
+    func testShowsTheReasonAndTheReply() {
+        // The knight forks king and rook; the king has to step away.
+        let app = launch("--premium", "--preview-scan=r3k3/8/8/3N4/8/8/5PPP/6K1")
+        app.buttons["scanFindMove"].tap()
+        XCTAssertTrue(text(app, "Nc7+").waitForExistence(timeout: 20))
+        XCTAssertTrue(text(app, "Attacks the king and the rook at once.").exists)
+        XCTAssertTrue(text(app, "Black likely plays K").exists)
+        shot(app, "reply")
+    }
+
+    @MainActor
     func testListsEquallyStrongMoves() {
         // Either rook mates on the back rank.
         let app = launch("--premium", "--preview-scan=6k1/5ppp/8/8/8/8/5PPP/RR4K1")
