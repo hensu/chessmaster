@@ -128,36 +128,74 @@ final class ScanTests: XCTestCase {
         XCTAssertTrue(app.buttons["scanChoosePhoto"].waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "camera")
-        app.buttons["Close camera"].tap()
-        XCTAssertTrue(app.buttons["scanStart"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["scanFindMove"].exists)
-        XCTAssertFalse(app.buttons["Discard scan"].exists)
-        shot(app, "discarded")
+        app.buttons["Close camera"].tap() // and out: no empty Scan page
+        XCTAssertTrue(app.tabBars.buttons["Play"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Play"].isSelected)
+    }
+
+    /// A drawn board on a table, as the camera would see it: `width` of the
+    /// picture's width, its left edge at `x`.
+    private func picture(x: CGFloat, width: CGFloat) throws -> String {
+        let size = CGSize(width: 900, height: 1200), cell = width * size.width / 8
+        let png = UIGraphicsImageRenderer(size: size, format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).pngData { context in
+            UIColor(red: 0.45, green: 0.36, blue: 0.3, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            for i in 0..<64 {
+                ((i / 8 + i) % 2 == 0 ? UIColor(white: 0.9, alpha: 1) : UIColor(red: 0.3, green: 0.45, blue: 0.3, alpha: 1)).setFill()
+                context.fill(CGRect(x: x * size.width + CGFloat(i % 8) * cell, y: 300 + CGFloat(i / 8) * cell, width: cell, height: cell))
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appending(path: "board-\(UUID().uuidString).png")
+        try png.write(to: url)
+        return url.path
     }
 
     @MainActor
-    func testFreePlayerGetsTheUpgradeSheet() {
-        let app = launch()
+    func testTheCameraTakesThePhotoByItself() throws {
+        let app = launch("--premium", "--preview-camera=\(try picture(x: 0.12, width: 0.76))")
+        app.tabBars.buttons["Scan"].tap()
+        // No tap: the photo is taken and the reading starts.
+        XCTAssertTrue(app.buttons["scanChoosePhoto"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Discard scan"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Scan"].isSelected)
+        shot(app, "taken")
+    }
+
+    @MainActor
+    func testTheCameraSaysHowToMove() throws {
+        for (x, width, hint) in [(-0.1, 0.76, "Move left"), (0.3, 0.76, "Move right"), (0.3, 0.4, "Come closer")] as [(CGFloat, CGFloat, String)] {
+            let app = launch("--premium", "--preview-camera=\(try picture(x: x, width: width))")
+            app.tabBars.buttons["Scan"].tap()
+            XCTAssertTrue(app.staticTexts[hint].waitForExistence(timeout: 5), hint)
+            sleep(2) // and it doesn't shoot
+            XCTAssertTrue(app.staticTexts[hint].exists, hint)
+            shot(app, hint)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testFreePlayerGetsTheUpgradeSheetAfterThePhoto() throws {
+        let app = launch("--preview-camera=\(try picture(x: 0.12, width: 0.76))")
         let row = app.buttons["scanBoard"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         while !row.isHittable { app.swipeUp() }
-        shot(app, "home")
         row.tap()
-        XCTAssertTrue(app.tabBars.buttons["Scan"].isSelected)
-        shot(app, "intro")
-        app.buttons["scanStart"].tap()
-        XCTAssertTrue(app.staticTexts["Upgrade your coach"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Upgrade your coach"].waitForExistence(timeout: 15))
         sleep(2)
         shot(app, "paywall")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.tabBars.buttons["Play"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Play"].isSelected)
     }
 
     /// App Store screenshot: TEST_RUNNER_SHOT_DIR gets scan.png.
     @MainActor
     func testStoreShot() throws {
         guard let dir = ProcessInfo.processInfo.environment["SHOT_DIR"] else { throw XCTSkip("No SHOT_DIR") }
-        let app = launch("--diamond", "--preview-scan=r5rk/5p1p/5R2/4B3/8/8/7P/7K")
+        let app = launch("--diamond", "--preview-scan=r4rk1/pp3ppp/2n1q3/1N2p3/4P3/8/PPP2PPP/R2Q1RK1")
         app.buttons["scanFindMove"].tap()
-        XCTAssertTrue(text(app, "mates in 3").waitForExistence(timeout: 20))
+        XCTAssertTrue(text(app, "Black likely plays").waitForExistence(timeout: 20))
         try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/scan.png"))
     }
 }

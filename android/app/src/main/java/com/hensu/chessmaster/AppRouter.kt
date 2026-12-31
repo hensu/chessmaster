@@ -24,7 +24,12 @@ class AppRouter {
     /** The Scan tab was just opened: its screen goes straight to the camera. */
     var scanOpened: Boolean by mutableStateOf(false)
 
+    /** Where the player came from; closing the camera goes back there. */
+    var beforeScan = AppTab.play
+        private set
+
     fun openScan() {
+        if (selectedTab != AppTab.scan) beforeScan = selectedTab
         selectedTab = AppTab.scan
         scanOpened = true
     }

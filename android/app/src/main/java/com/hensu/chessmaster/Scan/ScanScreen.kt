@@ -1,6 +1,7 @@
 // Chessmaster — GPL-3.0-or-later
 package com.hensu.chessmaster
 
+import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.outlined.ThumbDown
@@ -82,17 +82,21 @@ fun ScanScreen() {
     var paywallSource by remember { mutableStateOf<String?>(null) }
     var showCamera by remember { mutableStateOf(false) }
 
-    val startScan = { if (container.entitlements.isPremium) showCamera = true else paywallSource = "board_scan" }
-    /** Unless a board is already on screen. Free players get the intro instead. */
-    fun openCamera() {
-        if (container.entitlements.isPremium && model.setup == null && !model.reading) showCamera = true
+    /** A free player's photo, read as soon as they have a plan. */
+    var waiting by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+
+    /** Without a board there is nothing to see here. */
+    fun leave() {
+        if (router.selectedTab == AppTab.scan && model.setup == null) router.selectedTab = router.beforeScan
     }
 
     LaunchedEffect(router.scanOpened) {
         if (!router.scanOpened) return@LaunchedEffect
         router.scanOpened = false
         model.track("opened", "source" to "tab")
-        openCamera()
+        // Straight to the camera, unless a board is already on screen. Free
+        // players too: the upgrade sheet comes when they have a photo.
+        if (model.setup == null && !model.reading) showCamera = true
     }
 
     DisposableEffect(Unit) {
@@ -114,12 +118,12 @@ fun ScanScreen() {
         "Scan Your Board",
         modifier = Modifier.trackScreen("BoardScan"),
         leading = if (model.setup == null && model.photo == null) null else ({
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { model.discard(); openCamera() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { model.discard(); showCamera = true }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, contentDescription = "Discard scan", tint = Sys.primary)
             }
         }),
         trailing = {
-            if (model.setup != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { startScan() }, contentAlignment = Alignment.Center) {
+            if (model.setup != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { showCamera = true }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PhotoCamera, contentDescription = "New photo", tint = Sys.primary)
             }
         },
@@ -130,26 +134,39 @@ fun ScanScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (model.setup != null) ScanBoard(model) { paywallSource = it }
-            else ScanIntro(model, startScan, onUpgrade = { paywallSource = it })
+            else ScanReading(model, { showCamera = true }, onUpgrade = { paywallSource = it })
         }
     }
 
-    if (showCamera) FullScreenCover(onDismiss = { showCamera = false }, dismissable = true) {
-        BoardCameraScreen(onClose = { showCamera = false }) { uri, source ->
+    val closeCamera = { showCamera = false; leave() }
+    if (showCamera) FullScreenCover(onDismiss = closeCamera, dismissable = true) {
+        BoardCameraScreen(onClose = closeCamera) { uri, source ->
             showCamera = false
-            model.read(uri, source)
+            if (container.entitlements.isPremium) model.read(uri, source)
+            else {
+                waiting = uri to source
+                paywallSource = "board_scan"
+            }
         }
     }
 
-    paywallSource?.let { source -> Sheet(onDismiss = { paywallSource = null }) {
-        AppPaywall(source = source, onClose = { paywallSource = null })
+    val closePaywall = {
+        paywallSource = null
+        waiting?.let { (uri, source) ->
+            waiting = null
+            if (container.entitlements.isPremium) model.read(uri, source) else leave()
+        }
+        Unit
+    }
+    paywallSource?.let { source -> Sheet(onDismiss = closePaywall) {
+        AppPaywall(source = source, onClose = closePaywall)
     } }
 }
 
-// MARK: - Before a photo
+// MARK: - Reading the photo
 
 @Composable
-private fun ScanIntro(model: ScanViewModel, startScan: () -> Unit, onUpgrade: (String) -> Unit) {
+private fun ScanReading(model: ScanViewModel, startScan: () -> Unit, onUpgrade: (String) -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -159,30 +176,17 @@ private fun ScanIntro(model: ScanViewModel, startScan: () -> Unit, onUpgrade: (S
         if (photo != null) {
             Image(photo.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
                   modifier = Modifier.heightIn(max = 320.dp).clip(RoundedCornerShape(14.dp)))
-        } else {
-            Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = Sys.green,
-                 modifier = Modifier.padding(top = 36.dp).size(72.dp))
         }
         if (model.reading) {
             CircularProgressIndicator(color = Sys.green, modifier = Modifier.size(28.dp))
             Text("Reading the board…", style = Sys.subheadline, color = Sys.secondary)
             ScanSpeedNudge(model, onUpgrade)
-        } else {
-            val message = model.message
-            if (message != null) {
-                Text(message, style = Sys.subheadline, color = Sys.orange, textAlign = TextAlign.Center)
-            } else {
-                Text("Snap a real board, a book diagram or a screenshot, and get the strongest move.",
-                     style = Sys.headline, color = Sys.primary, textAlign = TextAlign.Center)
-                Text("Take it from above with all 64 squares in view.",
-                     style = Sys.subheadline, color = Sys.secondary, textAlign = TextAlign.Center)
-            }
+        } else model.message?.let { message ->
+            Text(message, style = Sys.subheadline, color = Sys.orange, textAlign = TextAlign.Center)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (model.limitReached) ScanButton("Upgrade to Diamond", CrownFill, Sys.blue, onClick = { onUpgrade("board_scan_limit") })
                 ScanButton("Scan a board", Icons.Rounded.PhotoCamera, onClick = startScan)
             }
-            Text("Your photo is sent to OpenAI to read the board. We don't keep it. For study and practice, not for use during a game against someone.",
-                 style = Sys.caption, color = Sys.secondary, textAlign = TextAlign.Center)
         }
     }
 }

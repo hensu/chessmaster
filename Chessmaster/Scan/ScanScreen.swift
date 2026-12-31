@@ -15,6 +15,11 @@ struct ScanScreen: View {
     @State private var showPaywall = false
     @State private var paywallSource = "board_scan"
     @State private var showCamera = false
+    /// Where the player came from; closing the camera goes back there.
+    @State private var cameFrom = AppTab.play
+    @State private var gotPhoto = false
+    /// A free player's photo, read as soon as they have a plan.
+    @State private var waiting: (image: UIImage, source: String)?
 
     var body: some View {
         ScrollView {
@@ -22,7 +27,7 @@ struct ScanScreen: View {
                 if model.setup != nil {
                     board
                 } else {
-                    intro
+                    reading
                 }
             }
             .padding(.horizontal, 12)
@@ -44,15 +49,18 @@ struct ScanScreen: View {
             }
             if model.setup != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { startScan() } label: { Image(systemName: "camera") }
+                    Button { showCamera = true } label: { Image(systemName: "camera") }
                     .accessibilityLabel("New photo")
                 }
             }
         }
-        .fullScreenCover(isPresented: $showCamera) {
-            BoardCameraScreen { model.read($0, source: $1) }
+        .fullScreenCover(isPresented: $showCamera, onDismiss: cameraClosed) {
+            BoardCameraScreen { image, source in
+                gotPhoto = true
+                if let image, !container.entitlements.isPremium { waiting = (image, source) } else { model.read(image, source: source) }
+            }
         }
-        .sheet(isPresented: $showPaywall) {
+        .sheet(isPresented: $showPaywall, onDismiss: paywallClosed) {
             AppPaywall(source: paywallSource)
         }
         .onAppear {
@@ -68,8 +76,9 @@ struct ScanScreen: View {
             }
             #endif
         }
-        .onChange(of: router.selectedTab, initial: true) { _, tab in
+        .onChange(of: router.selectedTab, initial: true) { old, tab in
             guard tab == .scan else { return }
+            if old != .scan { cameFrom = old }
             model.attach(container)
             model.track("opened", ["source": "tab"])
             openCamera()
@@ -81,19 +90,31 @@ struct ScanScreen: View {
     }
 
     /// Straight to the camera, unless a board is already on screen. Free
-    /// players get the intro instead.
+    /// players too: the upgrade sheet comes when they have a photo.
     private func openCamera() {
-        guard container.entitlements.isPremium, model.setup == nil, !model.reading else { return }
+        guard model.setup == nil, !model.reading else { return }
         showCamera = true
     }
 
-    private func startScan() {
-        if container.entitlements.isPremium { showCamera = true } else { upgrade("board_scan") }
+    private func cameraClosed() {
+        if waiting != nil { upgrade("board_scan") } else if !gotPhoto { leave() }
+        gotPhoto = false
     }
 
-    // MARK: - Before a photo
+    private func paywallClosed() {
+        guard let photo = waiting else { return }
+        waiting = nil
+        if container.entitlements.isPremium { model.read(photo.image, source: photo.source) } else { leave() }
+    }
 
-    private var intro: some View {
+    /// Without a board there is nothing to see here.
+    private func leave() {
+        if router.selectedTab == .scan, model.setup == nil { router.selectedTab = cameFrom }
+    }
+
+    // MARK: - Reading the photo
+
+    private var reading: some View {
         VStack(spacing: 18) {
             if let photo = model.photo {
                 Image(uiImage: photo)
@@ -101,28 +122,15 @@ struct ScanScreen: View {
                     .scaledToFit()
                     .frame(maxHeight: 320)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
-            } else {
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 64))
-                    .foregroundStyle(.green)
-                    .padding(.top, 36)
             }
             if model.reading {
                 ProgressView("Reading the board…")
                     .padding(.vertical, 12)
                 speedNudge
-            } else {
-                if let message = model.message {
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(.orange)
-                } else {
-                    Text("Snap a real board, a book diagram or a screenshot, and get the strongest move.")
-                        .font(.headline)
-                    Text("Take it from above with all 64 squares in view.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+            } else if let message = model.message {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
                 if model.limitReached {
                     Button { upgrade("board_scan_limit") } label: {
                         Label("Upgrade to Diamond", systemImage: "crown.fill").frame(maxWidth: .infinity)
@@ -130,16 +138,13 @@ struct ScanScreen: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
-                Button { startScan() } label: {
+                Button { showCamera = true } label: {
                     Label("Scan a board", systemImage: "camera.fill").frame(maxWidth: .infinity)
                 }
                 .accessibilityIdentifier("scanStart")
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .controlSize(.large)
-                Text("Your photo is sent to OpenAI to read the board. We don't keep it. For study and practice, not for use during a game against someone.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)
